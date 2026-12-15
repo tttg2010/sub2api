@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#002528">
-  <meta name="description" content="Connect to GPT, Claude, Gemini and Grok through one OpenAI-compatible API. Explore models, see an example and request access for your team.">
-  <title>MantAPI — One API. Many AI models.</title>
+  <meta name="description" content="Use GPT and Claude through one OpenAI-compatible API. Compare Python examples, request a key for your team or contact enterprise sales.">
+  <title>MantAPI — One API. GPT &amp; Claude.</title>
   <link rel="icon" href="./mantapi-home/assets/manta.svg" type="image/svg+xml">
   <link rel="preload" href="./mantapi-home/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./mantapi-home/assets/manta-drift.webp" as="image" fetchpriority="high">
-  <link rel="stylesheet" href="./mantapi-home/assets/home.css">
-  <script defer src="./mantapi-home/assets/home.js"></script>
-  <script defer src="./mantapi-home/assets/ocean.js"></script>
+  <link rel="stylesheet" href="./mantapi-home/assets/home.css?v=tide-02">
+  <script defer src="./mantapi-home/assets/home.js?v=tide-02"></script>
+  <script defer src="./mantapi-home/assets/ocean.js?v=tide-02"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0">
@@ -26,7 +26,8 @@
       <div class="seascape" aria-hidden="true">
         <div class="ocean still">
           <img src="./mantapi-home/assets/manta-drift.webp" width="2040" height="1800" fetchpriority="high" alt="">
-          <canvas></canvas>
+          <video muted loop playsinline preload="none" tabindex="-1" disablepictureinpicture disableremoteplayback
+                 data-film="./mantapi-home/assets/tide-02.mp4" data-compact="./mantapi-home/assets/tide-02-small.mp4"></video>
         </div>
       </div>
       <header class="container masthead">
@@ -54,8 +55,8 @@
         </div>
       </header>
       <div class="container pitch" id="main" tabindex="-1">
-        <h1 id="hero-title"><span data-t="line1">One API.</span> <span data-t="line2">Many AI models.</span></h1>
-        <p data-t="lead">Switch models without rebuilding your app.</p>
+        <h1 id="hero-title"><span data-t="line1">One API.</span> <span data-t="line2">GPT &amp; Claude.</span></h1>
+        <p data-t="lead">Switch models without changing your SDK or API key.</p>
         <div class="actions">
           <a class="button action" href="https://www.usmanta.com/docs#quickstart"><span data-t="start">Get started</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
           <a class="button outline" href="https://www.usmanta.com/#contact" data-t="sales">Contact sales</a>
@@ -63,12 +64,10 @@
       </div>
       <div class="container deck">
         <nav class="brands" aria-label="Explore models" data-label="explore">
-          <a href="#models" data-provider="openai" aria-label="OpenAI"><img src="./mantapi-home/assets/openai.svg" width="30" height="30" alt=""><span>OpenAI</span></a>
-          <a href="#models" data-provider="claude" aria-label="Claude"><img src="./mantapi-home/assets/claude.svg" width="30" height="30" alt=""><span>Claude</span></a>
-          <a href="#models" data-provider="gemini" aria-label="Gemini"><img src="./mantapi-home/assets/gemini.svg" width="30" height="30" alt=""><span>Gemini</span></a>
-          <a href="#models" data-provider="grok" aria-label="Grok"><img src="./mantapi-home/assets/grok.svg" width="30" height="30" alt=""><span>Grok</span></a>
+          <a href="#models" data-provider="gpt"><img src="./mantapi-home/assets/openai.svg" width="30" height="30" alt=""><span>GPT</span></a>
+          <a href="#models" data-provider="claude"><img src="./mantapi-home/assets/claude.svg" width="30" height="30" alt=""><span>Claude</span></a>
         </nav>
-        <button type="button" id="motion" hidden aria-label="Pause animation" data-pause="Pause animation" data-play="Play animation">
+        <button type="button" id="motion" hidden aria-label="Pause background video" data-pause="Pause background video" data-play="Play background video">
           <svg class="pause" viewBox="0 0 20 20" aria-hidden="true"><rect x="5" y="4" width="3.25" height="12" rx="1"/><rect x="11.75" y="4" width="3.25" height="12" rx="1"/></svg>
           <svg class="play" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3.7a.9.9 0 0 1 1.36-.78l9.2 6.32a.9.9 0 0 1 0 1.52l-9.2 6.32A.9.9 0 0 1 6 16.3Z"/></svg>
         </button>
@@ -80,10 +79,8 @@
         <h2 id="models-title" data-t="modelTitle">Switch models in one line.</h2>
         <p class="body" data-t="modelText">Choose a model to see how the request changes. Keep your OpenAI SDK and the same API key.</p>
         <div class="choices" role="group" aria-label="Choose a model" data-label="choose">
-          <button type="button" data-provider="openai" aria-pressed="true"><img alt="" src="./mantapi-home/assets/openai.svg" width="22" height="22">GPT</button>
+          <button type="button" data-provider="gpt" aria-pressed="true"><img alt="" src="./mantapi-home/assets/openai.svg" width="22" height="22">GPT</button>
           <button type="button" data-provider="claude" aria-pressed="false"><img alt="" src="./mantapi-home/assets/claude.svg" width="22" height="22">Claude</button>
-          <button type="button" data-provider="gemini" aria-pressed="false"><img alt="" src="./mantapi-home/assets/gemini.svg" width="22" height="22">Gemini</button>
-          <button type="button" data-provider="grok" aria-pressed="false"><img alt="" src="./mantapi-home/assets/grok.svg" width="22" height="22">Grok</button>
         </div>
       </div>
       <div class="example">

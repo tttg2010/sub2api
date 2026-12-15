@@ -7,15 +7,15 @@
   const copyText = $('#copy span');
   const texts = document.querySelectorAll('[data-t]');
   const labels = document.querySelectorAll('[data-label]');
-  const en = {code:'EN', pause:'Pause animation', play:'Play animation', copied:'Copied', manual:'Selected — copy manually'};
+  const en = {code:'EN', pause:'Pause background video', play:'Play background video', copied:'Copied', manual:'Selected — copy manually'};
   texts.forEach(el => { en[el.dataset.t] = el.textContent; });
   labels.forEach(el => { en[el.dataset.label] = el.getAttribute('aria-label'); });
   const languages = {
     en,
     'zh-CN': {
       code:'简中', skip:'跳至正文', nav:'主导航', models:'模型', pricing:'价格', docs:'开发文档', language:'选择语言', login:'登录', menu:'菜单',
-      line1:'一个 API，', line2:'接入多个 AI 模型。', lead:'切换模型，无需重写应用。', start:'快速接入', sales:'联系销售',
-      explore:'浏览模型', pause:'暂停海景动画', play:'播放海景动画', choose:'选择模型',
+      line1:'一个 API，', line2:'接入 GPT 和 Claude', lead:'切换模型，无需更换 SDK 或 API 密钥。', start:'快速接入', sales:'联系销售',
+      explore:'浏览模型', pause:'暂停背景视频', play:'播放背景视频', choose:'选择模型',
       modelTitle:'改一行，就能切换模型。', modelText:'选择下方模型，对比请求示例。继续用原来的 OpenAI SDK 和同一个 MantAPI 密钥。',
       copy:'复制', copied:'已复制', manual:'已选中，请手动复制', note:'仅为示例。可用模型以你的账号为准。',
       paths:'企业接入方式', smb:'中小企业', smallTitle:'发起第一次 API 调用', smallText:'目前采用邀请制。申请开通后，使用密钥接入应用，随时查看用量与费用。', access:'申请开通',
@@ -23,7 +23,7 @@
     },
     ja: {
       code:'JA', skip:'本文へ移動', nav:'メインメニュー', models:'モデル', pricing:'料金', docs:'ドキュメント', language:'言語', login:'ログイン', menu:'メニュー',
-      line1:'ひとつの API で、', line2:'多彩な AI モデルを。', lead:'アプリを作り直さずにモデルを切り替えられます。', start:'利用を始める', sales:'営業に相談',
+      line1:'ひとつの API で、', line2:'GPT と Claude を。', lead:'SDK も API キーもそのままで、モデルを切り替えられます。', start:'利用を始める', sales:'営業に相談',
       explore:'モデルを見る', pause:'アニメーションを停止', play:'アニメーションを再生', choose:'モデルを選択',
       modelTitle:'1 行変えるだけで、別のモデルに。', modelText:'モデルを選んでリクエストの違いを確認できます。OpenAI SDK と API キーはそのまま使えます。',
       copy:'コピー', copied:'コピーしました', manual:'選択しました。手動でコピーしてください', note:'コードは一例です。利用できるモデルはアカウントによって異なります。',
@@ -32,7 +32,7 @@
     },
     ko: {
       code:'KO', skip:'본문 바로가기', nav:'주요 탐색', models:'모델', pricing:'요금', docs:'개발 문서', language:'언어', login:'로그인', menu:'메뉴',
-      line1:'하나의 API로', line2:'다양한 AI 모델을.', lead:'앱을 다시 만들지 않고 모델을 바꿔 보세요.', start:'시작하기', sales:'영업팀 문의',
+      line1:'하나의 API로', line2:'GPT와 Claude를.', lead:'SDK와 API 키는 그대로 두고 모델만 바꾸세요.', start:'시작하기', sales:'영업팀 문의',
       explore:'모델 둘러보기', pause:'애니메이션 일시 정지', play:'애니메이션 재생', choose:'모델 선택',
       modelTitle:'한 줄만 바꿔 모델을 전환하세요.', modelText:'모델을 선택해 요청이 어떻게 달라지는지 확인하세요. 기존 OpenAI SDK와 API 키를 그대로 사용합니다.',
       copy:'복사', copied:'복사 완료', manual:'선택했습니다. 직접 복사하세요', note:'예시 코드입니다. 사용 가능한 모델은 계정에 따라 다릅니다.',
@@ -41,7 +41,7 @@
     },
     es: {
       code:'ES', skip:'Saltar al contenido', nav:'Navegación principal', models:'Modelos', pricing:'Precios', docs:'Documentación', language:'Idioma', login:'Iniciar sesión', menu:'Menú',
-      line1:'Una API.', line2:'Múltiples modelos.', lead:'Cambia de modelo sin rehacer tu aplicación.', start:'Empezar', sales:'Contactar con ventas',
+      line1:'Una API.', line2:'GPT y Claude.', lead:'Cambia de modelo sin cambiar de SDK ni de clave de API.', start:'Empezar', sales:'Contactar con ventas',
       explore:'Explorar modelos', pause:'Pausar animación', play:'Reproducir animación', choose:'Elegir modelo',
       modelTitle:'Cambia de modelo con una sola línea.', modelText:'Elige un modelo para comparar las solicitudes. Conserva el SDK de OpenAI y la misma clave de API.',
       copy:'Copiar', copied:'Copiado', manual:'Texto seleccionado. Copia manualmente', note:'Ejemplo de uso. Los modelos disponibles dependen de tu cuenta.',
@@ -93,7 +93,7 @@
   });
 
   // Public examples only. This page never sends requests or handles API keys.
-  const examples = {openai:'gpt-5.4',claude:'claude-opus-4-8',gemini:'gemini-3-pro',grok:'grok-4'};
+  const examples = {gpt:'gpt-5.4', claude:'claude-opus-4-8'};
   let resetCopy;
   document.querySelectorAll('[data-provider]').forEach(control => {
     control.addEventListener('click',() => {
