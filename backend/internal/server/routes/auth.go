@@ -238,6 +238,15 @@ func RegisterAuthRoutes(
 		)
 	}
 
+	// 公开：代理邀请令牌解析（无需登录，建立短期意向，不下发底价与佣金）
+	if h.AgentCommission != nil {
+		invites := v1.Group("/invites")
+		invites.Use(panelRateLimiter.PublicIP())
+		{
+			invites.POST("/resolve", h.AgentCommission.ResolveInvite)
+		}
+	}
+
 	// 公开设置（无需认证）：每次请求都会查询 DB，按客户端 IP 兜底限流，
 	// 防止匿名高频刷接口打爆数据库（反代内部地址会被自动跳过，不会误伤）。
 	settings := v1.Group("/settings")

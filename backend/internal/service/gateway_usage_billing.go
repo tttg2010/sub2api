@@ -526,6 +526,46 @@ func finalizePostUsageBilling(ctx context.Context, p *postUsageBillingParams, de
 	if deps.balanceNotifyService != nil {
 		deps.balanceNotifyService.submitUsageNotifications(p, deps, result)
 	}
+
+	// V1.2 代理佣金事件：仅对标准余额扣费计提；订阅、模拟扣款、零成本不触发。
+	// 失败不回滚扣费：代理事件表以 (source_kind, source_key) 幂等保证重放安全。
+	if !p.IsSubscriptionBill && deps.agentCommission != nil && p.User != nil && p.Cost != nil && p.Cost.ActualCost > 0 {
+		writeAgentCommission(ctx, deps.agentCommission, p)
+	}
+}
+
+// writeAgentCommission 把一笔扣费事实写入代理佣金事件表。SourceKey 由
+// (request_id, api_key_id) 组成，与 usage_billing_dedup 一致，确保重复扣费不会
+// 产生重复佣金。
+func writeAgentCommission(ctx context.Context, svc *AgentCommissionService, p *postUsageBillingParams) {
+	if svc == nil || p == nil || p.Cost == nil || p.User == nil {
+		return
+	}
+	if !svc.IsEnabled(ctx) {
+		return
+	}
+	// DeductionKey 由 UsageBillingCommand 的 RequestID + APIKeyID 构造，与
+	// usage_billing_dedup 幂等键一致；为空说明走了 legacy 路径，不记代理事件。
+	sourceKey := strings.TrimSpace(p.DeductionKey)
+	if sourceKey == "" {
+		return
+	}
+	// 原价 = 实收 ÷ 用户倍率（倍率代表折扣）；无倍率时按 1 处理，退化到实收。
+	listAmount := p.Cost.ActualCost
+	if p.Cost.TotalCost > 0 {
+		listAmount = p.Cost.TotalCost
+	}
+	if _, err := svc.RecordCommission(ctx, CommissionEventInput{
+		SourceKind:     "usage",
+		SourceKey:      sourceKey,
+		CustomerUserID: p.User.ID,
+		Currency:       AgentCommissionCurrencyUSD,
+		ListAmount:     listAmount,
+		ChargedAmount:  p.Cost.ActualCost,
+	}); err != nil {
+		slog.Warn("agent commission record failed",
+			"user_id", p.User.ID, "dedup_key", sourceKey, "err", err)
+	}
 }
 
 // A committed charge must still attempt quota persistence if the request/worker
@@ -701,7 +741,9 @@ type billingDeps struct {
 	deferredService       *DeferredService
 	balanceNotifyService  *BalanceNotifyService
 	userPlatformQuotaRepo UserPlatformQuotaRepository
-	cfg                   *config.Config
+	// V1.2 代理佣金事件写入（可为 nil；关闭或未装载时跳过）。
+	agentCommission *AgentCommissionService
+	cfg             *config.Config
 }
 
 func (s *GatewayService) billingDeps() *billingDeps {
@@ -713,6 +755,7 @@ func (s *GatewayService) billingDeps() *billingDeps {
 		deferredService:       s.deferredService,
 		balanceNotifyService:  s.balanceNotifyService,
 		userPlatformQuotaRepo: s.userPlatformQuotaRepo,
+		agentCommission:       s.agentCommission,
 		cfg:                   s.cfg,
 	}
 }

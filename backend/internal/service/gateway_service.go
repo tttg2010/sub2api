@@ -964,6 +964,16 @@ type GatewayService struct {
 	tlsFPProfileService   *TLSFingerprintProfileService
 	balanceNotifyService  *BalanceNotifyService
 	userPlatformQuotaRepo UserPlatformQuotaRepository
+	// V1.2 代理佣金服务（可空；由 wire 后置注入）
+	agentCommission *AgentCommissionService
+}
+
+// SetAgentCommissionService 注入 V1.2 代理佣金服务。未注入时计费挂钩直接跳过。
+func (s *GatewayService) SetAgentCommissionService(svc *AgentCommissionService) {
+	if s == nil {
+		return
+	}
+	s.agentCommission = svc
 }
 
 // NewGatewayService creates a new GatewayService

@@ -218,6 +218,11 @@ func runMainServer(rt *graceful.Runtime) {
 			log.Printf("Prompt Audit started in degraded state: %v", err)
 		}
 	}
+	if app.AgentCommissionRunner != nil {
+		// V1.2 代理佣金 T+1 结算 runner：未启用功能时内部直接 short-circuit。
+		app.AgentCommissionRunner.Start(context.Background())
+		defer app.AgentCommissionRunner.Stop()
+	}
 
 	listenAddr := app.Server.Addr
 	if ln := rt.Listener(); ln != nil {
