@@ -691,6 +691,13 @@ async function handleCreateAccount(payload: PendingOAuthCreateAccountPayload) {
         }
         : {}),
       invitation_code: payload.invitationCode || undefined,
+      ...(payload.agreementRevision
+        ? {
+            agreement_accepted: payload.agreementAccepted === true,
+            agreement_revision: payload.agreementRevision,
+            agreement_accepted_at: payload.agreementAcceptedAt
+          }
+        : {}),
       ...oauthAffiliatePayload(loadOAuthAffiliateCode()),
       ...serializeAdoptionDecision(currentAdoptionDecision())
     })

@@ -74,6 +74,9 @@ type createPendingOAuthAccountRequest struct {
 	TencentCaptchaRandstr string `json:"tencent_captcha_randstr,omitempty"`
 	InvitationCode        string `json:"invitation_code,omitempty"`
 	AffCode               string `json:"aff_code,omitempty"`
+	AgreementAccepted     bool   `json:"agreement_accepted"`
+	AgreementRevision     string `json:"agreement_revision,omitempty"`
+	AgreementAcceptedAt   string `json:"agreement_accepted_at,omitempty"`
 	AdoptDisplayName      *bool  `json:"adopt_display_name,omitempty"`
 	AdoptAvatar           *bool  `json:"adopt_avatar,omitempty"`
 }
@@ -1760,19 +1763,32 @@ func (h *AuthHandler) createPendingOAuthAccount(c *gin.Context, provider string)
 		response.ErrorFrom(c, err)
 		return
 	}
+	agreement, err := h.validateRegistrationAgreement(
+		c.Request.Context(),
+		req.AgreementAccepted,
+		req.AgreementRevision,
+		req.AgreementAcceptedAt,
+		ip.GetClientIP(c),
+		c.Request.UserAgent(),
+	)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
 	proof := captchaProof(req.TurnstileToken, req.TencentCaptchaTicket, req.TencentCaptchaRandstr)
 	if err := h.authService.VerifyCaptcha(c.Request.Context(), proof, ip.GetClientIP(c)); err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}
 
-	tokenPair, user, err := h.authService.RegisterOAuthEmailAccount(
+	tokenPair, user, err := h.authService.RegisterOAuthEmailAccountWithAgreement(
 		c.Request.Context(),
 		email,
 		req.Password,
 		strings.TrimSpace(req.VerifyCode),
 		strings.TrimSpace(req.InvitationCode),
 		strings.TrimSpace(session.ProviderType),
+		agreement,
 	)
 	if err != nil {
 		if errors.Is(err, service.ErrEmailExists) {

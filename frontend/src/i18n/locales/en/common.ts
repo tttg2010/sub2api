@@ -140,24 +140,25 @@ export default {
     notFoundDescription: 'This legal document does not exist or has been removed by an administrator.',
     updatedAt: 'Updated: {date}',
     empty: 'No content',
-    loginAgreement: 'Login Agreement',
+    loginAgreement: 'Registration Agreement',
     adminCompliance: 'Deployment and Operation Compliance Commitment',
     loginAgreementPrompt: {
       checkboxPrefix: 'I have read and agree to ',
       documentSeparator: ', ',
-      noticeTitle: 'Accept the latest terms before continuing.',
-      noticeDescription: 'Account/password login and quick sign-in stay disabled until you accept.',
-      viewTerms: 'View terms',
-      dialogTitle: 'Terms Update Notice',
-      dialogDescription: 'Our service terms were updated on {date}. Please read and accept the following terms before continuing.',
+      noticeTitle: 'Accept the latest registration agreement before continuing.',
+      noticeDescription: 'The registration form remains editable, but submission and quick sign-up stay disabled until you accept.',
+      viewTerms: 'View registration agreement',
+      dialogTitle: 'Registration Agreement Update Notice',
+      dialogDescription: 'Our registration agreement was updated on {date}. Please read and accept it before creating an account.',
       recently: 'recently',
       relatedDocuments: 'Related documents',
       reject: 'Reject',
       accept: 'Accept and continue',
-      loginRejectedWarning: 'Account/password login and quick sign-in are disabled until you accept the latest terms.',
-      loginRequiredWarning: 'Please read and accept the latest terms before logging in.',
-      registerRejectedWarning: 'Registration and quick sign-in are disabled until you accept the latest terms.',
-      registerRequiredWarning: 'Please read and accept the latest terms before registering.'
+      loginRejectedWarning: 'Login is not restricted by the registration agreement.',
+      loginRequiredWarning: 'Login is not restricted by the registration agreement.',
+      registerRejectedWarning: 'Registration and quick sign-up are disabled until you accept the latest registration agreement.',
+      registerRequiredWarning: 'Please read and accept the latest registration agreement before registering.',
+      settingsLoadFailed: 'Failed to load the registration agreement. Refresh and try again.'
     }
   },
 
@@ -249,6 +250,8 @@ export default {
     errors: {
       USER_NOT_ACTIVE: 'Account has been disabled.',
       EMAIL_BLOCKED: 'This email address is not allowed. Please use a different one.',
+      REGISTRATION_AGREEMENT_REQUIRED: 'Please read and accept the latest registration agreement before registering.',
+      REGISTRATION_AGREEMENT_OUTDATED: 'The registration agreement has been updated. Please review and accept it again before registering.',
     },
     registrationFailed: 'Registration failed. Please try again.',
     emailDomainRegistrationLimit:

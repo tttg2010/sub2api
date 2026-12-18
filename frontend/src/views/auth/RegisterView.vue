@@ -44,7 +44,7 @@
               required
               autofocus
               autocomplete="email"
-              :disabled="registrationActionDisabled"
+              :disabled="registrationFormDisabled"
               class="input pl-11"
               :class="{ 'input-error': errors.email }"
               :placeholder="t('auth.emailPlaceholder')"
@@ -67,14 +67,14 @@
               :type="showPassword ? 'text' : 'password'"
               required
               autocomplete="new-password"
-              :disabled="registrationActionDisabled"
+              :disabled="registrationFormDisabled"
               class="input pl-11 pr-11"
               :class="{ 'input-error': errors.password }"
               :placeholder="t('auth.createPasswordPlaceholder')"
             />
             <button
               type="button"
-              :disabled="registrationActionDisabled"
+              :disabled="registrationFormDisabled"
               @click="showPassword = !showPassword"
               class="absolute inset-y-0 right-0 flex items-center pr-3.5 text-gray-400 transition-colors hover:text-gray-600 dark:hover:text-dark-300"
             >
@@ -102,14 +102,14 @@
               :type="showConfirmPassword ? 'text' : 'password'"
               required
               autocomplete="new-password"
-              :disabled="registrationActionDisabled"
+              :disabled="registrationFormDisabled"
               class="input pl-11 pr-11"
               :class="{ 'input-error': errors.confirmPassword }"
               :placeholder="t('auth.confirmPasswordPlaceholder')"
             />
             <button
               type="button"
-              :disabled="registrationActionDisabled"
+              :disabled="registrationFormDisabled"
               @click="showConfirmPassword = !showConfirmPassword"
               class="absolute inset-y-0 right-0 flex items-center pr-3.5 text-gray-400 transition-colors hover:text-gray-600 dark:hover:text-dark-300"
             >
@@ -132,7 +132,7 @@
               id="invitation_code"
               v-model="formData.invitation_code"
               type="text"
-              :disabled="registrationActionDisabled"
+              :disabled="registrationFormDisabled"
               class="input pl-11 pr-10"
               :class="{
                 'border-green-500 focus:border-green-500 focus:ring-green-500': invitationValidation.valid,
@@ -180,7 +180,7 @@
               id="affiliate_code"
               v-model="formData.aff_code"
               type="text"
-              :disabled="registrationActionDisabled"
+              :disabled="registrationFormDisabled"
               class="input pl-11"
               :placeholder="t('auth.invitationCodePlaceholder')"
             />
@@ -201,7 +201,7 @@
               id="promo_code"
               v-model="formData.promo_code"
               type="text"
-              :disabled="registrationActionDisabled"
+              :disabled="registrationFormDisabled"
               class="input pl-11 pr-10"
               :class="{
                 'border-green-500 focus:border-green-500 focus:ring-green-500': promoValidation.valid,
@@ -261,6 +261,7 @@
           :mode="loginAgreementMode"
           :updated-at="loginAgreementUpdatedAt"
           :visible="showAgreementModal"
+          :error="errors.agreement"
           @accept="acceptLoginAgreement"
           @reject="rejectLoginAgreement"
           @open="showAgreementModal = true"
@@ -456,6 +457,7 @@ const loginAgreementUpdatedAt = ref<string>('')
 const loginAgreementRevision = ref<string>('')
 const loginAgreementDocuments = ref<LoginAgreementDocument[]>([])
 const agreementAccepted = ref<boolean>(false)
+const agreementAcceptedAt = ref<string>('')
 const showAgreementModal = ref<boolean>(false)
 
 // Turnstile
@@ -511,7 +513,8 @@ const errors = reactive({
   password: '',
   confirmPassword: '',
   turnstile: '',
-  invitation_code: ''
+  invitation_code: '',
+  agreement: ''
 })
 
 const validationToastMessage = computed(() =>
@@ -522,6 +525,7 @@ const validationToastMessage = computed(() =>
   errors.invitation_code ||
   (promoValidation.invalid ? promoValidation.message : '') ||
   errors.turnstile ||
+  errors.agreement ||
   ''
 )
 
@@ -538,8 +542,12 @@ const agreementGateActive = computed(
   () => loginAgreementEnabled.value && !agreementAccepted.value
 )
 
+const registrationFormDisabled = computed(
+  () => isLoading.value || !settingsLoaded.value
+)
+
 const registrationActionDisabled = computed(
-  () => isLoading.value || !settingsLoaded.value || agreementGateActive.value
+  () => registrationFormDisabled.value || agreementGateActive.value
 )
 
 watch(validationToastMessage, (value, previousValue) => {
@@ -602,8 +610,9 @@ onMounted(async () => {
     syncAffiliateReferralCode()
   } catch (error) {
     console.error('Failed to load public settings:', error)
-    loginAgreementEnabled.value = false
-    agreementAccepted.value = true
+    loginAgreementEnabled.value = true
+    agreementAccepted.value = false
+    errors.agreement = t('legal.loginAgreementPrompt.settingsLoadFailed')
   } finally {
     settingsLoaded.value = true
   }
@@ -643,48 +652,66 @@ function applyLoginAgreementSettings(settings: {
   loginAgreementUpdatedAt.value = settings.login_agreement_updated_at || ''
   loginAgreementRevision.value =
     settings.login_agreement_revision ||
-    `${loginAgreementUpdatedAt.value}:${documents.map((doc) => `${doc.id}:${doc.title}`).join('|')}`
+    (documents.length > 0
+      ? `${loginAgreementUpdatedAt.value}:${documents.map((doc) => `${doc.id}:${doc.title}`).join('|')}`
+      : '')
 
   agreementAccepted.value = !loginAgreementEnabled.value || hasAcceptedLoginAgreement(loginAgreementRevision.value)
+  agreementAcceptedAt.value = agreementAccepted.value
+    ? loadAcceptedLoginAgreementAt(loginAgreementRevision.value)
+    : ''
+  errors.agreement = ''
   showAgreementModal.value =
     loginAgreementEnabled.value && !agreementAccepted.value && loginAgreementMode.value !== 'checkbox'
 }
 
-function hasAcceptedLoginAgreement(revision: string): boolean {
+function loadLoginAgreementConsent(revision: string): { revision?: string; accepted_at?: string } | null {
   if (!revision) {
-    return false
+    return null
   }
   try {
     const raw = localStorage.getItem(LOGIN_AGREEMENT_STORAGE_KEY)
     if (!raw) {
-      return false
+      return null
     }
-    const parsed = JSON.parse(raw) as { revision?: string }
-    return parsed.revision === revision
+    const parsed = JSON.parse(raw) as { revision?: string; accepted_at?: string }
+    return parsed.revision === revision ? parsed : null
   } catch {
-    return false
+    return null
   }
 }
 
+function hasAcceptedLoginAgreement(revision: string): boolean {
+  return Boolean(loadLoginAgreementConsent(revision))
+}
+
+function loadAcceptedLoginAgreementAt(revision: string): string {
+  return loadLoginAgreementConsent(revision)?.accepted_at || ''
+}
+
 function acceptLoginAgreement(): void {
+  agreementAcceptedAt.value = new Date().toISOString()
   if (loginAgreementRevision.value) {
     localStorage.setItem(
       LOGIN_AGREEMENT_STORAGE_KEY,
       JSON.stringify({
         revision: loginAgreementRevision.value,
-        accepted_at: new Date().toISOString()
+        accepted_at: agreementAcceptedAt.value
       })
     )
   }
   agreementAccepted.value = true
+  errors.agreement = ''
   showAgreementModal.value = false
 }
 
 function rejectLoginAgreement(): void {
   localStorage.removeItem(LOGIN_AGREEMENT_STORAGE_KEY)
   agreementAccepted.value = false
+  agreementAcceptedAt.value = ''
+  errors.agreement = t('legal.loginAgreementPrompt.registerRequiredWarning')
   showAgreementModal.value = false
-  appStore.showWarning(t('legal.loginAgreementPrompt.registerRejectedWarning'))
+  appStore.showWarning(errors.agreement)
 }
 
 // ==================== Promo Code Validation ====================
@@ -929,11 +956,13 @@ function validateForm(): boolean {
   errors.confirmPassword = ''
   errors.turnstile = ''
   errors.invitation_code = ''
+  errors.agreement = ''
 
   let isValid = true
 
   if (agreementGateActive.value) {
-    appStore.showWarning(t('legal.loginAgreementPrompt.registerRequiredWarning'))
+    errors.agreement = t('legal.loginAgreementPrompt.registerRequiredWarning')
+    appStore.showWarning(errors.agreement)
     if (loginAgreementMode.value !== 'checkbox') {
       showAgreementModal.value = true
     }
@@ -1066,6 +1095,13 @@ async function handleRegister(): Promise<void> {
           tencent_captcha_randstr: tencentCaptchaEnabled.value ? tencentCaptchaRandstr.value : undefined,
           promo_code: formData.promo_code || undefined,
           invitation_code: formData.invitation_code || undefined,
+          ...(loginAgreementEnabled.value
+            ? {
+                agreement_accepted: agreementAccepted.value,
+                agreement_revision: loginAgreementRevision.value || undefined,
+                agreement_accepted_at: agreementAcceptedAt.value || undefined
+              }
+            : {}),
           ...(affCode ? { aff_code: affCode } : {})
         })
       )
@@ -1085,6 +1121,13 @@ async function handleRegister(): Promise<void> {
       tencent_captcha_randstr: tencentCaptchaEnabled.value ? tencentCaptchaRandstr.value : undefined,
       promo_code: formData.promo_code || undefined,
       invitation_code: formData.invitation_code || undefined,
+      ...(loginAgreementEnabled.value
+        ? {
+            agreement_accepted: agreementAccepted.value,
+            agreement_revision: loginAgreementRevision.value || undefined,
+            agreement_accepted_at: agreementAcceptedAt.value || undefined
+          }
+        : {}),
       ...(affCode ? { aff_code: affCode } : {})
     })
     clearAffiliateReferralCode()
