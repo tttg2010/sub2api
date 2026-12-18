@@ -382,7 +382,8 @@ async function refresh() {
     })
     items.value = res.items || []
   } catch (err: unknown) {
-    const reason = (err as { response?: { data?: { reason?: string } } })?.response?.data?.reason || ''
+    const anyErr = err as { reason?: string; response?: { data?: { reason?: string } } }
+    const reason = anyErr?.reason || anyErr?.response?.data?.reason || ''
     if (reason === 'AGENT_FEATURE_DISABLED') {
       errorMessage.value = '代理佣金功能当前未开启。请在 settings 表中将 agent_commission_enabled 置为 true。'
     } else {
