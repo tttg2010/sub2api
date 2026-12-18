@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/handler/dto"
@@ -57,6 +58,9 @@ type RegisterRequest struct {
 	PromoCode             string `json:"promo_code"`      // 注册优惠码
 	InvitationCode        string `json:"invitation_code"` // 邀请码
 	AffCode               string `json:"aff_code"`        // 邀请返利码
+	AgreementAccepted     bool   `json:"agreement_accepted"`
+	AgreementRevision     string `json:"agreement_revision"`
+	AgreementAcceptedAt   string `json:"agreement_accepted_at"`
 }
 
 // SendVerifyCodeRequest 发送验证码请求
@@ -174,12 +178,58 @@ func (h *AuthHandler) isBackendModeEnabled(ctx context.Context) bool {
 	return h.settingSvc.IsBackendModeEnabled(ctx)
 }
 
+const agreementAcceptanceFutureSkew = 5 * time.Minute
+
+func (h *AuthHandler) validateRegistrationAgreement(ctx context.Context, accepted bool, revision, acceptedAt, clientIP, userAgent string) (*service.RegistrationAgreementAcceptanceInput, error) {
+	if h == nil || h.settingSvc == nil {
+		// Some embedded/test deployments intentionally omit the settings service;
+		// there is no enabled agreement policy to enforce in that configuration.
+		return nil, nil
+	}
+	settings, err := h.settingSvc.GetPublicSettings(ctx)
+	if err != nil || settings == nil {
+		return nil, infraerrors.ServiceUnavailable("SERVICE_UNAVAILABLE", "service temporarily unavailable")
+	}
+	if !settings.LoginAgreementEnabled {
+		return nil, nil
+	}
+	if !accepted || strings.TrimSpace(revision) == "" || strings.TrimSpace(acceptedAt) == "" {
+		return nil, infraerrors.BadRequest("REGISTRATION_AGREEMENT_REQUIRED", "registration agreement acceptance is required")
+	}
+	if strings.TrimSpace(revision) != strings.TrimSpace(settings.LoginAgreementRevision) {
+		return nil, infraerrors.BadRequest("REGISTRATION_AGREEMENT_OUTDATED", "registration agreement has been updated; please review and accept it again")
+	}
+	parsed, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(acceptedAt))
+	if err != nil || parsed.IsZero() || parsed.After(time.Now().UTC().Add(agreementAcceptanceFutureSkew)) {
+		return nil, infraerrors.BadRequest("REGISTRATION_AGREEMENT_REQUIRED", "registration agreement acceptance time is invalid")
+	}
+	return &service.RegistrationAgreementAcceptanceInput{
+		Revision:   strings.TrimSpace(settings.LoginAgreementRevision),
+		AcceptedAt: parsed.UTC(),
+		IPAddress:  strings.TrimSpace(clientIP),
+		UserAgent:  strings.TrimSpace(userAgent),
+	}, nil
+}
+
 // Register handles user registration
 // POST /api/v1/auth/register
 func (h *AuthHandler) Register(c *gin.Context) {
 	var req RegisterRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+
+	agreement, err := h.validateRegistrationAgreement(
+		c.Request.Context(),
+		req.AgreementAccepted,
+		req.AgreementRevision,
+		req.AgreementAcceptedAt,
+		ip.GetClientIP(c),
+		c.Request.UserAgent(),
+	)
+	if err != nil {
+		response.ErrorFrom(c, err)
 		return
 	}
 
@@ -190,7 +240,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		return
 	}
 
-	_, user, err := h.authService.RegisterWithVerification(
+	_, user, err := h.authService.RegisterWithVerificationAndAgreement(
 		c.Request.Context(),
 		req.Email,
 		req.Password,
@@ -198,6 +248,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		req.PromoCode,
 		req.InvitationCode,
 		req.AffCode,
+		agreement,
 	)
 	if err != nil {
 		response.ErrorFrom(c, err)

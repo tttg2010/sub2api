@@ -1513,6 +1513,47 @@ var (
 			},
 		},
 	}
+	// RegistrationAgreementAcceptancesColumns holds the columns for the "registration_agreement_acceptances" table.
+	RegistrationAgreementAcceptancesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true},
+		{Name: "agreement_revision", Type: field.TypeString, Size: 128},
+		{Name: "accepted_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+		{Name: "ip_address", Type: field.TypeString, Size: 64, Default: ""},
+		{Name: "user_agent", Type: field.TypeString, Size: 1024, Default: ""},
+		{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+		{Name: "user_id", Type: field.TypeInt64},
+	}
+	// RegistrationAgreementAcceptancesTable holds the schema information for the "registration_agreement_acceptances" table.
+	RegistrationAgreementAcceptancesTable = &schema.Table{
+		Name:       "registration_agreement_acceptances",
+		Columns:    RegistrationAgreementAcceptancesColumns,
+		PrimaryKey: []*schema.Column{RegistrationAgreementAcceptancesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "registration_agreement_acceptances_users_registration_agreement_acceptances",
+				Columns:    []*schema.Column{RegistrationAgreementAcceptancesColumns[6]},
+				RefColumns: []*schema.Column{UsersColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "registrationagreementacceptance_user_id_agreement_revision",
+				Unique:  true,
+				Columns: []*schema.Column{RegistrationAgreementAcceptancesColumns[6], RegistrationAgreementAcceptancesColumns[1]},
+			},
+			{
+				Name:    "registrationagreementacceptance_agreement_revision",
+				Unique:  false,
+				Columns: []*schema.Column{RegistrationAgreementAcceptancesColumns[1]},
+			},
+			{
+				Name:    "registrationagreementacceptance_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{RegistrationAgreementAcceptancesColumns[5]},
+			},
+		},
+	}
 	// SecuritySecretsColumns holds the columns for the "security_secrets" table.
 	SecuritySecretsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt64, Increment: true},
@@ -2122,6 +2163,7 @@ var (
 		PromoCodeUsagesTable,
 		ProxiesTable,
 		RedeemCodesTable,
+		RegistrationAgreementAcceptancesTable,
 		SecuritySecretsTable,
 		SettingsTable,
 		SubscriptionPlansTable,
@@ -2241,6 +2283,10 @@ func init() {
 	RedeemCodesTable.ForeignKeys[1].RefTable = UsersTable
 	RedeemCodesTable.Annotation = &entsql.Annotation{
 		Table: "redeem_codes",
+	}
+	RegistrationAgreementAcceptancesTable.ForeignKeys[0].RefTable = UsersTable
+	RegistrationAgreementAcceptancesTable.Annotation = &entsql.Annotation{
+		Table: "registration_agreement_acceptances",
 	}
 	SecuritySecretsTable.Annotation = &entsql.Annotation{
 		Table: "security_secrets",

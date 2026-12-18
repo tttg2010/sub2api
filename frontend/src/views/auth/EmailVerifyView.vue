@@ -250,6 +250,9 @@ const initialTencentCaptchaRandstr = ref<string>('')
 const promoCode = ref<string>('')
 const invitationCode = ref<string>('')
 const affCode = ref<string>('')
+const agreementAccepted = ref<boolean>(false)
+const agreementRevision = ref<string>('')
+const agreementAcceptedAt = ref<string>('')
 const pendingAuthToken = ref<string>('')
 const pendingAuthTokenField = ref<PendingAuthTokenField>('pending_auth_token')
 const pendingProvider = ref<string>('')
@@ -339,6 +342,9 @@ onMounted(async () => {
       promoCode.value = registerData.promo_code || ''
       invitationCode.value = registerData.invitation_code || ''
       affCode.value = registerData.aff_code || loadAffiliateReferralCode()
+      agreementAccepted.value = registerData.agreement_accepted === true
+      agreementRevision.value = registerData.agreement_revision || ''
+      agreementAcceptedAt.value = registerData.agreement_accepted_at || ''
       pendingAuthToken.value = registerData.pending_auth_token || activePendingSession?.token || ''
       pendingAuthTokenField.value = registerData.pending_auth_token_field || activePendingSession?.token_field || 'pending_auth_token'
       pendingProvider.value = registerData.pending_provider || activePendingSession?.provider || ''
@@ -688,6 +694,13 @@ async function handleVerify(): Promise<void> {
               tencent_captcha_randstr: createAccountTencentCaptchaRandstr.value
           }
           : {}),
+        ...(agreementRevision.value
+          ? {
+              agreement_accepted: agreementAccepted.value,
+              agreement_revision: agreementRevision.value,
+              agreement_accepted_at: agreementAcceptedAt.value || undefined
+            }
+          : {}),
         ...oauthAffiliatePayload(affCode.value || loadAffiliateReferralCode()),
       }
       if (invitationCode.value) {
@@ -731,6 +744,13 @@ async function handleVerify(): Promise<void> {
         tencent_captcha_randstr: tencentCaptchaEnabled.value ? initialTencentCaptchaRandstr.value || undefined : undefined,
         promo_code: promoCode.value || undefined,
         invitation_code: invitationCode.value || undefined,
+        ...(agreementRevision.value
+          ? {
+              agreement_accepted: agreementAccepted.value,
+              agreement_revision: agreementRevision.value,
+              agreement_accepted_at: agreementAcceptedAt.value || undefined
+            }
+          : {}),
         ...(affCode.value ? { aff_code: affCode.value } : {})
       })
     }

@@ -97,6 +97,8 @@ type UserEdges struct {
 	PaymentOrders []*PaymentOrder `json:"payment_orders,omitempty"`
 	// AuthIdentities holds the value of the auth_identities edge.
 	AuthIdentities []*AuthIdentity `json:"auth_identities,omitempty"`
+	// RegistrationAgreementAcceptances holds the value of the registration_agreement_acceptances edge.
+	RegistrationAgreementAcceptances []*RegistrationAgreementAcceptance `json:"registration_agreement_acceptances,omitempty"`
 	// PendingAuthSessions holds the value of the pending_auth_sessions edge.
 	PendingAuthSessions []*PendingAuthSession `json:"pending_auth_sessions,omitempty"`
 	// PlatformQuotas holds the value of the platform_quotas edge.
@@ -105,7 +107,7 @@ type UserEdges struct {
 	UserAllowedGroups []*UserAllowedGroup `json:"user_allowed_groups,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [14]bool
+	loadedTypes [15]bool
 }
 
 // APIKeysOrErr returns the APIKeys value or an error if the edge
@@ -207,10 +209,19 @@ func (e UserEdges) AuthIdentitiesOrErr() ([]*AuthIdentity, error) {
 	return nil, &NotLoadedError{edge: "auth_identities"}
 }
 
+// RegistrationAgreementAcceptancesOrErr returns the RegistrationAgreementAcceptances value or an error if the edge
+// was not loaded in eager-loading.
+func (e UserEdges) RegistrationAgreementAcceptancesOrErr() ([]*RegistrationAgreementAcceptance, error) {
+	if e.loadedTypes[11] {
+		return e.RegistrationAgreementAcceptances, nil
+	}
+	return nil, &NotLoadedError{edge: "registration_agreement_acceptances"}
+}
+
 // PendingAuthSessionsOrErr returns the PendingAuthSessions value or an error if the edge
 // was not loaded in eager-loading.
 func (e UserEdges) PendingAuthSessionsOrErr() ([]*PendingAuthSession, error) {
-	if e.loadedTypes[11] {
+	if e.loadedTypes[12] {
 		return e.PendingAuthSessions, nil
 	}
 	return nil, &NotLoadedError{edge: "pending_auth_sessions"}
@@ -219,7 +230,7 @@ func (e UserEdges) PendingAuthSessionsOrErr() ([]*PendingAuthSession, error) {
 // PlatformQuotasOrErr returns the PlatformQuotas value or an error if the edge
 // was not loaded in eager-loading.
 func (e UserEdges) PlatformQuotasOrErr() ([]*UserPlatformQuota, error) {
-	if e.loadedTypes[12] {
+	if e.loadedTypes[13] {
 		return e.PlatformQuotas, nil
 	}
 	return nil, &NotLoadedError{edge: "platform_quotas"}
@@ -228,7 +239,7 @@ func (e UserEdges) PlatformQuotasOrErr() ([]*UserPlatformQuota, error) {
 // UserAllowedGroupsOrErr returns the UserAllowedGroups value or an error if the edge
 // was not loaded in eager-loading.
 func (e UserEdges) UserAllowedGroupsOrErr() ([]*UserAllowedGroup, error) {
-	if e.loadedTypes[13] {
+	if e.loadedTypes[14] {
 		return e.UserAllowedGroups, nil
 	}
 	return nil, &NotLoadedError{edge: "user_allowed_groups"}
@@ -492,6 +503,11 @@ func (_m *User) QueryPaymentOrders() *PaymentOrderQuery {
 // QueryAuthIdentities queries the "auth_identities" edge of the User entity.
 func (_m *User) QueryAuthIdentities() *AuthIdentityQuery {
 	return NewUserClient(_m.config).QueryAuthIdentities(_m)
+}
+
+// QueryRegistrationAgreementAcceptances queries the "registration_agreement_acceptances" edge of the User entity.
+func (_m *User) QueryRegistrationAgreementAcceptances() *RegistrationAgreementAcceptanceQuery {
+	return NewUserClient(_m.config).QueryRegistrationAgreementAcceptances(_m)
 }
 
 // QueryPendingAuthSessions queries the "pending_auth_sessions" edge of the User entity.

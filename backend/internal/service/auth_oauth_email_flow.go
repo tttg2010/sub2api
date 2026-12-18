@@ -110,8 +110,25 @@ func (s *AuthService) RegisterOAuthEmailAccount(
 	invitationCode string,
 	signupSource string,
 ) (*TokenPair, *User, error) {
+	return s.RegisterOAuthEmailAccountWithAgreement(ctx, email, password, verifyCode, invitationCode, signupSource, nil)
+}
+
+func (s *AuthService) RegisterOAuthEmailAccountWithAgreement(
+	ctx context.Context,
+	email string,
+	password string,
+	verifyCode string,
+	invitationCode string,
+	signupSource string,
+	agreement *RegistrationAgreementAcceptanceInput,
+) (*TokenPair, *User, error) {
 	if s == nil {
 		return nil, nil, ErrServiceUnavailable
+	}
+	var err error
+	agreement, err = s.validateRegistrationAgreementAcceptance(ctx, agreement)
+	if err != nil {
+		return nil, nil, err
 	}
 	if s.settingService == nil || (!s.settingService.IsRegistrationEnabled(ctx) && !s.canBypassRegistrationDisabledForOAuth(ctx, signupSource)) {
 		return nil, nil, ErrRegDisabled
@@ -163,7 +180,7 @@ func (s *AuthService) RegisterOAuthEmailAccount(
 		SignupSource: signupSource,
 	}
 
-	if err := s.createUserWithRegistrationEmailGuard(ctx, user); err != nil {
+	if err := s.createUserAndClaimInvitation(ctx, user, nil, agreement); err != nil {
 		switch {
 		case errors.Is(err, ErrEmailExists):
 			return nil, nil, ErrEmailExists
@@ -192,8 +209,24 @@ func (s *AuthService) RegisterVerifiedOAuthEmailAccount(
 	invitationCode string,
 	signupSource string,
 ) (*TokenPair, *User, error) {
+	return s.RegisterVerifiedOAuthEmailAccountWithAgreement(ctx, email, password, invitationCode, signupSource, nil)
+}
+
+func (s *AuthService) RegisterVerifiedOAuthEmailAccountWithAgreement(
+	ctx context.Context,
+	email string,
+	password string,
+	invitationCode string,
+	signupSource string,
+	agreement *RegistrationAgreementAcceptanceInput,
+) (*TokenPair, *User, error) {
 	if s == nil {
 		return nil, nil, ErrServiceUnavailable
+	}
+	var err error
+	agreement, err = s.validateRegistrationAgreementAcceptance(ctx, agreement)
+	if err != nil {
+		return nil, nil, err
 	}
 	if s.settingService == nil || (!s.settingService.IsRegistrationEnabled(ctx) && !s.canBypassRegistrationDisabledForOAuth(ctx, signupSource)) {
 		return nil, nil, ErrRegDisabled
@@ -250,7 +283,7 @@ func (s *AuthService) RegisterVerifiedOAuthEmailAccount(
 		SignupSource: signupSource,
 	}
 
-	if err := s.createUserWithRegistrationEmailGuard(ctx, user); err != nil {
+	if err := s.createUserAndClaimInvitation(ctx, user, nil, agreement); err != nil {
 		switch {
 		case errors.Is(err, ErrEmailExists):
 			return nil, nil, ErrEmailExists
