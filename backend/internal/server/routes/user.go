@@ -149,6 +149,22 @@ func RegisterUserRoutes(
 			monitors.GET("/:id/status", h.ChannelMonitor.GetStatus)
 		}
 
+		// V1.2 代理佣金（代理视角，只读 + 发报价）
+		if h.AgentCommission != nil {
+			agent := authenticated.Group("/agent-commission")
+			{
+				agent.GET("/me", h.AgentCommission.GetSelf)
+				agent.GET("/wallet", h.AgentCommission.GetWallet)
+				agent.GET("/statements", h.AgentCommission.ListStatements)
+				agent.GET("/customers", h.AgentCommission.ListCustomers)
+				agent.GET("/offers", h.AgentCommission.ListOffers)
+				agent.POST("/offers", h.AgentCommission.CreateOffer)
+				agent.DELETE("/offers/:id", h.AgentCommission.RevokeOffer)
+				agent.GET("/withdrawals", h.AgentCommission.ListWithdrawals)
+				agent.GET("/support", h.AgentCommission.GetSupportContact)
+			}
+		}
+
 		// V2 passive views require feature on + mode=v2.
 		monitorV2 := authenticated.Group("/channel-monitor-v2")
 		monitorV2.Use(panelRateLimiter.Heavy())

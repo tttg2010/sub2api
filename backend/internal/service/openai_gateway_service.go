@@ -535,6 +535,17 @@ type OpenAIGatewayService struct {
 	// 剥离跨账号回带（openai_codex_turn_state.go）。
 	openaiCodexTurnStateOrigins sync.Map
 	openaiCodexTurnStateWrites  atomic.Uint64
+
+	// V1.2 代理佣金服务（可空；由 wire 后置注入）
+	agentCommission *AgentCommissionService
+}
+
+// SetAgentCommissionService 注入 V1.2 代理佣金服务。
+func (s *OpenAIGatewayService) SetAgentCommissionService(svc *AgentCommissionService) {
+	if s == nil {
+		return
+	}
+	s.agentCommission = svc
 }
 
 // NewOpenAIGatewayService creates a new OpenAIGatewayService
@@ -744,6 +755,7 @@ func (s *OpenAIGatewayService) billingDeps() *billingDeps {
 		deferredService:       s.deferredService,
 		balanceNotifyService:  s.balanceNotifyService,
 		userPlatformQuotaRepo: s.userPlatformQuotaRepo,
+		agentCommission:       s.agentCommission,
 	}
 }
 

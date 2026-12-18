@@ -265,6 +265,17 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    // V1.2 代理佣金 · 代理工作台
+    path: '/agent-commission',
+    name: 'AgentCommission',
+    component: () => import('@/views/user/AgentCommissionView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: '代理佣金'
+    }
+  },
+  {
     path: '/available-channels',
     name: 'UserAvailableChannels',
     component: () => import('@/views/user/AvailableChannelsView.vue'),
@@ -696,6 +707,17 @@ const routes: RouteRecordRaw[] = [
       title: 'Affiliate Transfer Records',
       titleKey: 'nav.affiliateTransferRecords',
       descriptionKey: 'admin.affiliates.transfersDescription'
+    }
+  },
+  {
+    // V1.2 代理佣金 · 提现受理
+    path: '/admin/agent-commission/withdrawals',
+    name: 'AdminAgentCommissionWithdrawals',
+    component: () => import('@/views/admin/AgentCommissionAdminView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: '代理佣金 · 提现受理'
     }
   },
 

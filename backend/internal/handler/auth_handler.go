@@ -28,9 +28,19 @@ type AuthHandler struct {
 	redeemService        *service.RedeemService
 	totpService          *service.TotpService
 	userAttributeService *service.UserAttributeService
+	// V1.2 代理佣金：注册成功后消费意向。构造之外注入，向后兼容旧编排方式。
+	agentCommission *service.AgentCommissionService
 
 	dingTalkClientInstance *DingTalkClient
 	dingTalkClientMu       sync.Mutex
+}
+
+// SetAgentCommissionService 注入代理佣金服务。未注入时注册流程行为不变。
+func (h *AuthHandler) SetAgentCommissionService(svc *service.AgentCommissionService) {
+	if h == nil {
+		return
+	}
+	h.agentCommission = svc
 }
 
 // NewAuthHandler creates a new AuthHandler
@@ -58,6 +68,7 @@ type RegisterRequest struct {
 	PromoCode             string `json:"promo_code"`      // 注册优惠码
 	InvitationCode        string `json:"invitation_code"` // 邀请码
 	AffCode               string `json:"aff_code"`        // 邀请返利码
+	AgentIntentKey        string `json:"agent_intent_key"` // V1.2 代理报价意向 key
 	AgreementAccepted     bool   `json:"agreement_accepted"`
 	AgreementRevision     string `json:"agreement_revision"`
 	AgreementAcceptedAt   string `json:"agreement_accepted_at"`
@@ -240,6 +251,13 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		return
 	}
 
+	// 代理报价意向与旧推广返利互斥：带 intent_key 时忽略 aff_code，
+	// 服务端唯一归属由 agent_bindings 承担，防止重复奖励。
+	affCode := req.AffCode
+	if strings.TrimSpace(req.AgentIntentKey) != "" {
+		affCode = ""
+	}
+
 	_, user, err := h.authService.RegisterWithVerificationAndAgreement(
 		c.Request.Context(),
 		req.Email,
@@ -247,7 +265,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		req.VerifyCode,
 		req.PromoCode,
 		req.InvitationCode,
-		req.AffCode,
+		affCode,
 		agreement,
 	)
 	if err != nil {
@@ -255,7 +273,23 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		return
 	}
 
+	h.consumeAgentIntent(c, user, req.AgentIntentKey)
 	h.respondWithTokenPair(c, user)
+}
+
+// consumeAgentIntent 在注册成功后尝试绑定代理报价。
+// 绑定失败不回滚账户：失败原因（意向过期、冲突、功能关闭）记录并返回首部提示，
+// 用户可在后台或工单补绑；账户已可正常登录。
+func (h *AuthHandler) consumeAgentIntent(c *gin.Context, user *service.User, intentKey string) {
+	intentKey = strings.TrimSpace(intentKey)
+	if h == nil || h.agentCommission == nil || intentKey == "" || user == nil {
+		return
+	}
+	if _, err := h.agentCommission.ConsumeIntent(c.Request.Context(), intentKey, user.ID); err != nil {
+		slog.Warn("agent_commission consume intent failed",
+			"user_id", user.ID, "err_reason", infraerrors.Reason(err))
+		c.Header("X-Agent-Commission-Warn", infraerrors.Reason(err))
+	}
 }
 
 // SendVerifyCode 发送邮箱验证码
