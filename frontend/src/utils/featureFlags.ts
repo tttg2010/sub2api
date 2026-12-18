@@ -134,6 +134,12 @@ export const FeatureFlags = {
     mode: 'opt-in',
     label: 'Affiliate',
   }),
+  // V1.2 代理佣金总开关（settings.agent_commission_enabled）
+  agentCommission: defineFlag({
+    key: 'agent_commission_enabled',
+    mode: 'opt-in',
+    label: 'Agent Commission',
+  }),
   // Read-only: enabled by the deployment's MCP_PUBLIC_URL, not an admin toggle.
   mcp: defineFlag({
     key: 'mcp_enabled',

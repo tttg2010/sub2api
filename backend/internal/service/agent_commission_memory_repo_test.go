@@ -330,6 +330,25 @@ func (r *agentMemoryRepo) CreateStatement(_ context.Context, s *AgentStatementSu
 	return &cp, nil
 }
 
+func (r *agentMemoryRepo) NextStatementRevision(_ context.Context, agentID int64, serviceDay time.Time, currency string) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	day := serviceDay.Format("2006-01-02")
+	next := 1
+	for _, st := range r.statements {
+		if st.AgentID != agentID || st.Currency != currency {
+			continue
+		}
+		if st.ServiceDay.Format("2006-01-02") != day {
+			continue
+		}
+		if st.Revision >= next {
+			next = st.Revision + 1
+		}
+	}
+	return next, nil
+}
+
 func (r *agentMemoryRepo) ListStatementsByAgent(_ context.Context, agentID int64, page, pageSize int) ([]*AgentStatementSummary, int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

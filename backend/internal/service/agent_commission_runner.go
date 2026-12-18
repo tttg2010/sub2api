@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 )
@@ -113,6 +114,19 @@ func (r *AgentCommissionRunner) RunOnce(ctx context.Context) {
 	}
 	posted, err := r.svc.Settle(ctx, yesterday)
 	if err != nil {
+		// 「已存在同日账」视为幂等成功：进程重启后 lastRun 清零，命中 unique
+		// 冲突时视为已结算过。NextStatementRevision 保证补结 revision 一定递增，
+		// 真正的冲突只会发生在"已有事件被别的进程同时结算"的罕见竞态，
+		// 两边结果一致即可继续。
+		msg := strings.ToLower(err.Error())
+		if strings.Contains(msg, "duplicate key") ||
+			strings.Contains(msg, "agent_daily_statements_unique") ||
+			strings.Contains(msg, "agent_wallet_entries_business_unique") {
+			slog.Info("agent commission settle already applied, skipping",
+				"service_day", yesterday.Format("2006-01-02"))
+			r.lastRun = yesterday
+			return
+		}
 		slog.Warn("agent commission settle failed",
 			"service_day", yesterday.Format("2006-01-02"), "err", err)
 		return
