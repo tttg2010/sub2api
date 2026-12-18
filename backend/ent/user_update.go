@@ -20,6 +20,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/predicate"
 	"github.com/Wei-Shaw/sub2api/ent/promocodeusage"
 	"github.com/Wei-Shaw/sub2api/ent/redeemcode"
+	"github.com/Wei-Shaw/sub2api/ent/registrationagreementacceptance"
 	"github.com/Wei-Shaw/sub2api/ent/usagelog"
 	"github.com/Wei-Shaw/sub2api/ent/user"
 	"github.com/Wei-Shaw/sub2api/ent/userattributevalue"
@@ -611,6 +612,21 @@ func (_u *UserUpdate) AddAuthIdentities(v ...*AuthIdentity) *UserUpdate {
 	return _u.AddAuthIdentityIDs(ids...)
 }
 
+// AddRegistrationAgreementAcceptanceIDs adds the "registration_agreement_acceptances" edge to the RegistrationAgreementAcceptance entity by IDs.
+func (_u *UserUpdate) AddRegistrationAgreementAcceptanceIDs(ids ...int64) *UserUpdate {
+	_u.mutation.AddRegistrationAgreementAcceptanceIDs(ids...)
+	return _u
+}
+
+// AddRegistrationAgreementAcceptances adds the "registration_agreement_acceptances" edges to the RegistrationAgreementAcceptance entity.
+func (_u *UserUpdate) AddRegistrationAgreementAcceptances(v ...*RegistrationAgreementAcceptance) *UserUpdate {
+	ids := make([]int64, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddRegistrationAgreementAcceptanceIDs(ids...)
+}
+
 // AddPendingAuthSessionIDs adds the "pending_auth_sessions" edge to the PendingAuthSession entity by IDs.
 func (_u *UserUpdate) AddPendingAuthSessionIDs(ids ...int64) *UserUpdate {
 	_u.mutation.AddPendingAuthSessionIDs(ids...)
@@ -875,6 +891,27 @@ func (_u *UserUpdate) RemoveAuthIdentities(v ...*AuthIdentity) *UserUpdate {
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveAuthIdentityIDs(ids...)
+}
+
+// ClearRegistrationAgreementAcceptances clears all "registration_agreement_acceptances" edges to the RegistrationAgreementAcceptance entity.
+func (_u *UserUpdate) ClearRegistrationAgreementAcceptances() *UserUpdate {
+	_u.mutation.ClearRegistrationAgreementAcceptances()
+	return _u
+}
+
+// RemoveRegistrationAgreementAcceptanceIDs removes the "registration_agreement_acceptances" edge to RegistrationAgreementAcceptance entities by IDs.
+func (_u *UserUpdate) RemoveRegistrationAgreementAcceptanceIDs(ids ...int64) *UserUpdate {
+	_u.mutation.RemoveRegistrationAgreementAcceptanceIDs(ids...)
+	return _u
+}
+
+// RemoveRegistrationAgreementAcceptances removes "registration_agreement_acceptances" edges to RegistrationAgreementAcceptance entities.
+func (_u *UserUpdate) RemoveRegistrationAgreementAcceptances(v ...*RegistrationAgreementAcceptance) *UserUpdate {
+	ids := make([]int64, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveRegistrationAgreementAcceptanceIDs(ids...)
 }
 
 // ClearPendingAuthSessions clears all "pending_auth_sessions" edges to the PendingAuthSession entity.
@@ -1623,6 +1660,51 @@ func (_u *UserUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
+	if _u.mutation.RegistrationAgreementAcceptancesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.RegistrationAgreementAcceptancesTable,
+			Columns: []string{user.RegistrationAgreementAcceptancesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(registrationagreementacceptance.FieldID, field.TypeInt64),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedRegistrationAgreementAcceptancesIDs(); len(nodes) > 0 && !_u.mutation.RegistrationAgreementAcceptancesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.RegistrationAgreementAcceptancesTable,
+			Columns: []string{user.RegistrationAgreementAcceptancesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(registrationagreementacceptance.FieldID, field.TypeInt64),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RegistrationAgreementAcceptancesIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.RegistrationAgreementAcceptancesTable,
+			Columns: []string{user.RegistrationAgreementAcceptancesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(registrationagreementacceptance.FieldID, field.TypeInt64),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
 	if _u.mutation.PendingAuthSessionsCleared() {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.O2M,
@@ -2304,6 +2386,21 @@ func (_u *UserUpdateOne) AddAuthIdentities(v ...*AuthIdentity) *UserUpdateOne {
 	return _u.AddAuthIdentityIDs(ids...)
 }
 
+// AddRegistrationAgreementAcceptanceIDs adds the "registration_agreement_acceptances" edge to the RegistrationAgreementAcceptance entity by IDs.
+func (_u *UserUpdateOne) AddRegistrationAgreementAcceptanceIDs(ids ...int64) *UserUpdateOne {
+	_u.mutation.AddRegistrationAgreementAcceptanceIDs(ids...)
+	return _u
+}
+
+// AddRegistrationAgreementAcceptances adds the "registration_agreement_acceptances" edges to the RegistrationAgreementAcceptance entity.
+func (_u *UserUpdateOne) AddRegistrationAgreementAcceptances(v ...*RegistrationAgreementAcceptance) *UserUpdateOne {
+	ids := make([]int64, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddRegistrationAgreementAcceptanceIDs(ids...)
+}
+
 // AddPendingAuthSessionIDs adds the "pending_auth_sessions" edge to the PendingAuthSession entity by IDs.
 func (_u *UserUpdateOne) AddPendingAuthSessionIDs(ids ...int64) *UserUpdateOne {
 	_u.mutation.AddPendingAuthSessionIDs(ids...)
@@ -2568,6 +2665,27 @@ func (_u *UserUpdateOne) RemoveAuthIdentities(v ...*AuthIdentity) *UserUpdateOne
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveAuthIdentityIDs(ids...)
+}
+
+// ClearRegistrationAgreementAcceptances clears all "registration_agreement_acceptances" edges to the RegistrationAgreementAcceptance entity.
+func (_u *UserUpdateOne) ClearRegistrationAgreementAcceptances() *UserUpdateOne {
+	_u.mutation.ClearRegistrationAgreementAcceptances()
+	return _u
+}
+
+// RemoveRegistrationAgreementAcceptanceIDs removes the "registration_agreement_acceptances" edge to RegistrationAgreementAcceptance entities by IDs.
+func (_u *UserUpdateOne) RemoveRegistrationAgreementAcceptanceIDs(ids ...int64) *UserUpdateOne {
+	_u.mutation.RemoveRegistrationAgreementAcceptanceIDs(ids...)
+	return _u
+}
+
+// RemoveRegistrationAgreementAcceptances removes "registration_agreement_acceptances" edges to RegistrationAgreementAcceptance entities.
+func (_u *UserUpdateOne) RemoveRegistrationAgreementAcceptances(v ...*RegistrationAgreementAcceptance) *UserUpdateOne {
+	ids := make([]int64, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveRegistrationAgreementAcceptanceIDs(ids...)
 }
 
 // ClearPendingAuthSessions clears all "pending_auth_sessions" edges to the PendingAuthSession entity.
@@ -3339,6 +3457,51 @@ func (_u *UserUpdateOne) sqlSave(ctx context.Context) (_node *User, err error) {
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(authidentity.FieldID, field.TypeInt64),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.RegistrationAgreementAcceptancesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.RegistrationAgreementAcceptancesTable,
+			Columns: []string{user.RegistrationAgreementAcceptancesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(registrationagreementacceptance.FieldID, field.TypeInt64),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedRegistrationAgreementAcceptancesIDs(); len(nodes) > 0 && !_u.mutation.RegistrationAgreementAcceptancesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.RegistrationAgreementAcceptancesTable,
+			Columns: []string{user.RegistrationAgreementAcceptancesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(registrationagreementacceptance.FieldID, field.TypeInt64),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RegistrationAgreementAcceptancesIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.RegistrationAgreementAcceptancesTable,
+			Columns: []string{user.RegistrationAgreementAcceptancesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(registrationagreementacceptance.FieldID, field.TypeInt64),
 			},
 		}
 		for _, k := range nodes {

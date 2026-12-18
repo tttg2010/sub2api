@@ -83,7 +83,10 @@ function mountRegister() {
           template: '<div data-testid="turnstile-widget" />',
           methods: { verifyAction: verifyActionMock, reset: vi.fn() }
         },
-        LoginAgreementPrompt: true,
+        LoginAgreementPrompt: {
+          template:
+            '<div data-testid="login-agreement"><button type="button" @click="$emit(\'accept\')">accept</button></div>'
+        },
         EmailOAuthButtons: true,
         LinuxDoOAuthSection: true,
         WechatOAuthSection: true,
@@ -103,7 +106,9 @@ describe('RegisterView', () => {
     pushMock.mockReset()
     verifyActionMock.mockReset()
     appStoreMock.cachedPublicSettings = null
+    appStoreMock.showWarning.mockReset()
     sessionStorage.removeItem('register_data')
+    localStorage.clear()
     verifyActionMock.mockResolvedValue({ token: 'ticket', randstr: 'randstr' })
     getPublicSettingsMock.mockResolvedValue(publicSettings)
     registerMock.mockResolvedValue({})
@@ -324,5 +329,80 @@ describe('RegisterView', () => {
       expect.objectContaining({ email: 'user@allowed.com' })
     )
     expect(showErrorMock).not.toHaveBeenCalled()
+  })
+
+  it('keeps registration fields editable but blocks submission until agreement is accepted', async () => {
+    getPublicSettingsMock.mockResolvedValueOnce({
+      ...publicSettings,
+      turnstile_enabled: false,
+      login_agreement_enabled: true,
+      login_agreement_mode: 'modal',
+      login_agreement_revision: 'terms-v1',
+      login_agreement_documents: [{ id: 'terms', title: 'Terms', url: '/terms' }]
+    })
+
+    const wrapper = mountRegister()
+    await flushPromises()
+
+    await wrapper.get('#email').setValue('user@example.com')
+    await wrapper.get('#password').setValue('secret-123')
+    await wrapper.get('#confirmPassword').setValue('secret-123')
+
+    expect(wrapper.get('#email').attributes('disabled')).toBeUndefined()
+    expect(wrapper.get('#password').attributes('disabled')).toBeUndefined()
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+
+    await wrapper.get('form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(registerMock).not.toHaveBeenCalled()
+    expect(appStoreMock.showWarning).toHaveBeenCalledWith(
+      'legal.loginAgreementPrompt.registerRequiredWarning'
+    )
+
+    await wrapper.get('[data-testid="login-agreement"] button').trigger('click')
+    await wrapper.get('form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(registerMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        email: 'user@example.com',
+        agreement_accepted: true,
+        agreement_revision: 'terms-v1',
+        agreement_accepted_at: expect.any(String)
+      })
+    )
+  })
+
+  it('persists agreement metadata in register_data during email verification flow', async () => {
+    getPublicSettingsMock.mockResolvedValueOnce({
+      ...publicSettings,
+      turnstile_enabled: false,
+      email_verify_enabled: true,
+      login_agreement_enabled: true,
+      login_agreement_mode: 'checkbox',
+      login_agreement_revision: 'terms-v2',
+      login_agreement_documents: [{ id: 'terms', title: 'Terms', url: '/terms' }]
+    })
+
+    const wrapper = mountRegister()
+    await flushPromises()
+    await wrapper.get('#email').setValue('verify@example.com')
+    await wrapper.get('#password').setValue('secret-123')
+    await wrapper.get('#confirmPassword').setValue('secret-123')
+    await wrapper.get('[data-testid="login-agreement"] button').trigger('click')
+    await wrapper.get('form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(JSON.parse(sessionStorage.getItem('register_data')!)).toEqual(
+      expect.objectContaining({
+        email: 'verify@example.com',
+        agreement_accepted: true,
+        agreement_revision: 'terms-v2',
+        agreement_accepted_at: expect.any(String)
+      })
+    )
+    expect(registerMock).not.toHaveBeenCalled()
+    expect(pushMock).toHaveBeenCalledWith('/email-verify')
   })
 })

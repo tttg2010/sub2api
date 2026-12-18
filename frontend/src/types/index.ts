@@ -143,6 +143,9 @@ export interface RegisterRequest {
   promo_code?: string
   invitation_code?: string
   aff_code?: string
+  agreement_accepted?: boolean
+  agreement_revision?: string
+  agreement_accepted_at?: string
 }
 
 export interface AffiliateInvitee {

@@ -32,6 +32,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/promocodeusage"
 	"github.com/Wei-Shaw/sub2api/ent/proxy"
 	"github.com/Wei-Shaw/sub2api/ent/redeemcode"
+	"github.com/Wei-Shaw/sub2api/ent/registrationagreementacceptance"
 	"github.com/Wei-Shaw/sub2api/ent/schema"
 	"github.com/Wei-Shaw/sub2api/ent/securitysecret"
 	"github.com/Wei-Shaw/sub2api/ent/setting"
@@ -1791,6 +1792,42 @@ func init() {
 	redeemcodeDescValidityDays := redeemcodeFields[10].Descriptor()
 	// redeemcode.DefaultValidityDays holds the default value on creation for the validity_days field.
 	redeemcode.DefaultValidityDays = redeemcodeDescValidityDays.Default.(int)
+	registrationagreementacceptanceFields := schema.RegistrationAgreementAcceptance{}.Fields()
+	_ = registrationagreementacceptanceFields
+	// registrationagreementacceptanceDescAgreementRevision is the schema descriptor for agreement_revision field.
+	registrationagreementacceptanceDescAgreementRevision := registrationagreementacceptanceFields[1].Descriptor()
+	// registrationagreementacceptance.AgreementRevisionValidator is a validator for the "agreement_revision" field. It is called by the builders before save.
+	registrationagreementacceptance.AgreementRevisionValidator = func() func(string) error {
+		validators := registrationagreementacceptanceDescAgreementRevision.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(agreement_revision string) error {
+			for _, fn := range fns {
+				if err := fn(agreement_revision); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// registrationagreementacceptanceDescIPAddress is the schema descriptor for ip_address field.
+	registrationagreementacceptanceDescIPAddress := registrationagreementacceptanceFields[3].Descriptor()
+	// registrationagreementacceptance.DefaultIPAddress holds the default value on creation for the ip_address field.
+	registrationagreementacceptance.DefaultIPAddress = registrationagreementacceptanceDescIPAddress.Default.(string)
+	// registrationagreementacceptance.IPAddressValidator is a validator for the "ip_address" field. It is called by the builders before save.
+	registrationagreementacceptance.IPAddressValidator = registrationagreementacceptanceDescIPAddress.Validators[0].(func(string) error)
+	// registrationagreementacceptanceDescUserAgent is the schema descriptor for user_agent field.
+	registrationagreementacceptanceDescUserAgent := registrationagreementacceptanceFields[4].Descriptor()
+	// registrationagreementacceptance.DefaultUserAgent holds the default value on creation for the user_agent field.
+	registrationagreementacceptance.DefaultUserAgent = registrationagreementacceptanceDescUserAgent.Default.(string)
+	// registrationagreementacceptance.UserAgentValidator is a validator for the "user_agent" field. It is called by the builders before save.
+	registrationagreementacceptance.UserAgentValidator = registrationagreementacceptanceDescUserAgent.Validators[0].(func(string) error)
+	// registrationagreementacceptanceDescCreatedAt is the schema descriptor for created_at field.
+	registrationagreementacceptanceDescCreatedAt := registrationagreementacceptanceFields[5].Descriptor()
+	// registrationagreementacceptance.DefaultCreatedAt holds the default value on creation for the created_at field.
+	registrationagreementacceptance.DefaultCreatedAt = registrationagreementacceptanceDescCreatedAt.Default.(func() time.Time)
 	securitysecretMixin := schema.SecuritySecret{}.Mixin()
 	securitysecretMixinFields0 := securitysecretMixin[0].Fields()
 	_ = securitysecretMixinFields0

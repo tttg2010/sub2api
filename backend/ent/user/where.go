@@ -1653,6 +1653,29 @@ func HasAuthIdentitiesWith(preds ...predicate.AuthIdentity) predicate.User {
 	})
 }
 
+// HasRegistrationAgreementAcceptances applies the HasEdge predicate on the "registration_agreement_acceptances" edge.
+func HasRegistrationAgreementAcceptances() predicate.User {
+	return predicate.User(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, RegistrationAgreementAcceptancesTable, RegistrationAgreementAcceptancesColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasRegistrationAgreementAcceptancesWith applies the HasEdge predicate on the "registration_agreement_acceptances" edge with a given conditions (other predicates).
+func HasRegistrationAgreementAcceptancesWith(preds ...predicate.RegistrationAgreementAcceptance) predicate.User {
+	return predicate.User(func(s *sql.Selector) {
+		step := newRegistrationAgreementAcceptancesStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
 // HasPendingAuthSessions applies the HasEdge predicate on the "pending_auth_sessions" edge.
 func HasPendingAuthSessions() predicate.User {
 	return predicate.User(func(s *sql.Selector) {

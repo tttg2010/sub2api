@@ -19,6 +19,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/pendingauthsession"
 	"github.com/Wei-Shaw/sub2api/ent/promocodeusage"
 	"github.com/Wei-Shaw/sub2api/ent/redeemcode"
+	"github.com/Wei-Shaw/sub2api/ent/registrationagreementacceptance"
 	"github.com/Wei-Shaw/sub2api/ent/usagelog"
 	"github.com/Wei-Shaw/sub2api/ent/user"
 	"github.com/Wei-Shaw/sub2api/ent/userattributevalue"
@@ -531,6 +532,21 @@ func (_c *UserCreate) AddAuthIdentities(v ...*AuthIdentity) *UserCreate {
 		ids[i] = v[i].ID
 	}
 	return _c.AddAuthIdentityIDs(ids...)
+}
+
+// AddRegistrationAgreementAcceptanceIDs adds the "registration_agreement_acceptances" edge to the RegistrationAgreementAcceptance entity by IDs.
+func (_c *UserCreate) AddRegistrationAgreementAcceptanceIDs(ids ...int64) *UserCreate {
+	_c.mutation.AddRegistrationAgreementAcceptanceIDs(ids...)
+	return _c
+}
+
+// AddRegistrationAgreementAcceptances adds the "registration_agreement_acceptances" edges to the RegistrationAgreementAcceptance entity.
+func (_c *UserCreate) AddRegistrationAgreementAcceptances(v ...*RegistrationAgreementAcceptance) *UserCreate {
+	ids := make([]int64, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _c.AddRegistrationAgreementAcceptanceIDs(ids...)
 }
 
 // AddPendingAuthSessionIDs adds the "pending_auth_sessions" edge to the PendingAuthSession entity by IDs.
@@ -1066,6 +1082,22 @@ func (_c *UserCreate) createSpec() (*User, *sqlgraph.CreateSpec) {
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(authidentity.FieldID, field.TypeInt64),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.RegistrationAgreementAcceptancesIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.RegistrationAgreementAcceptancesTable,
+			Columns: []string{user.RegistrationAgreementAcceptancesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(registrationagreementacceptance.FieldID, field.TypeInt64),
 			},
 		}
 		for _, k := range nodes {

@@ -12,6 +12,7 @@ import (
 	dbent "github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/ip"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/oauth"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -337,9 +338,12 @@ func (h *AuthHandler) createEmailOAuthRegistrationPendingSession(
 }
 
 type completeEmailOAuthRequest struct {
-	Password       string `json:"password" binding:"required,min=6"`
-	InvitationCode string `json:"invitation_code,omitempty"`
-	AffCode        string `json:"aff_code,omitempty"`
+	Password            string `json:"password" binding:"required,min=6"`
+	InvitationCode      string `json:"invitation_code,omitempty"`
+	AffCode             string `json:"aff_code,omitempty"`
+	AgreementAccepted   bool   `json:"agreement_accepted"`
+	AgreementRevision   string `json:"agreement_revision,omitempty"`
+	AgreementAcceptedAt string `json:"agreement_accepted_at,omitempty"`
 }
 
 func (h *AuthHandler) completeEmailOAuthRegistration(c *gin.Context, provider string) {
@@ -366,18 +370,31 @@ func (h *AuthHandler) completeEmailOAuthRegistration(c *gin.Context, provider st
 		response.ErrorFrom(c, err)
 		return
 	}
+	agreement, err := h.validateRegistrationAgreement(
+		c.Request.Context(),
+		req.AgreementAccepted,
+		req.AgreementRevision,
+		req.AgreementAcceptedAt,
+		ip.GetClientIP(c),
+		c.Request.UserAgent(),
+	)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
 
 	affiliateCode := strings.TrimSpace(req.AffCode)
 	if affiliateCode == "" {
 		affiliateCode = pendingSessionStringValue(session.UpstreamIdentityClaims, "aff_code")
 	}
 
-	tokenPair, user, err := h.authService.RegisterVerifiedOAuthEmailAccount(
+	tokenPair, user, err := h.authService.RegisterVerifiedOAuthEmailAccountWithAgreement(
 		c.Request.Context(),
 		strings.TrimSpace(session.ResolvedEmail),
 		req.Password,
 		strings.TrimSpace(req.InvitationCode),
 		strings.TrimSpace(session.ProviderType),
+		agreement,
 	)
 	if err != nil {
 		response.ErrorFrom(c, err)

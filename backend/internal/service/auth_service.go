@@ -96,6 +96,45 @@ type CaptchaProof struct {
 	TencentRandstr string
 }
 
+// RegistrationAgreementAcceptanceInput carries the server-validated agreement
+// evidence that must be committed atomically with the new user.
+type RegistrationAgreementAcceptanceInput struct {
+	Revision   string
+	AcceptedAt time.Time
+	IPAddress  string
+	UserAgent  string
+}
+
+const registrationAgreementFutureSkew = 5 * time.Minute
+
+func (s *AuthService) validateRegistrationAgreementAcceptance(ctx context.Context, agreement *RegistrationAgreementAcceptanceInput) (*RegistrationAgreementAcceptanceInput, error) {
+	if s == nil || s.settingService == nil {
+		return agreement, nil
+	}
+	settings, err := s.settingService.GetPublicSettings(ctx)
+	if err != nil || settings == nil {
+		return nil, ErrServiceUnavailable
+	}
+	if !settings.LoginAgreementEnabled {
+		return nil, nil
+	}
+	if agreement == nil || strings.TrimSpace(agreement.Revision) == "" || agreement.AcceptedAt.IsZero() {
+		return nil, infraerrors.BadRequest("REGISTRATION_AGREEMENT_REQUIRED", "registration agreement acceptance is required")
+	}
+	if strings.TrimSpace(agreement.Revision) != strings.TrimSpace(settings.LoginAgreementRevision) {
+		return nil, infraerrors.BadRequest("REGISTRATION_AGREEMENT_OUTDATED", "registration agreement has been updated; please review and accept it again")
+	}
+	if agreement.AcceptedAt.After(time.Now().UTC().Add(registrationAgreementFutureSkew)) {
+		return nil, infraerrors.BadRequest("REGISTRATION_AGREEMENT_REQUIRED", "registration agreement acceptance time is invalid")
+	}
+	normalized := *agreement
+	normalized.Revision = strings.TrimSpace(settings.LoginAgreementRevision)
+	normalized.AcceptedAt = agreement.AcceptedAt.UTC()
+	normalized.IPAddress = strings.TrimSpace(agreement.IPAddress)
+	normalized.UserAgent = strings.TrimSpace(agreement.UserAgent)
+	return &normalized, nil
+}
+
 // MCPGrantRevoker revokes MCP authorizations, which outlive browser sessions.
 type MCPGrantRevoker interface {
 	RevokeAllGrants(ctx context.Context, userID int64) error
@@ -171,6 +210,20 @@ func (s *AuthService) Register(ctx context.Context, email, password string) (str
 
 // RegisterWithVerification 用户注册（支持邮件验证、优惠码、邀请码和邀请返利码），返回token和用户。
 func (s *AuthService) RegisterWithVerification(ctx context.Context, email, password, verifyCode, promoCode, invitationCode, affiliateCode string) (string, *User, error) {
+	return s.RegisterWithVerificationAndAgreement(ctx, email, password, verifyCode, promoCode, invitationCode, affiliateCode, nil)
+}
+
+// RegisterWithVerificationAndAgreement additionally persists agreement evidence
+// in the same database transaction as user creation and invitation claiming.
+func (s *AuthService) RegisterWithVerificationAndAgreement(ctx context.Context, email, password, verifyCode, promoCode, invitationCode, affiliateCode string, agreement *RegistrationAgreementAcceptanceInput) (string, *User, error) {
+	if s == nil {
+		return "", nil, ErrServiceUnavailable
+	}
+	var err error
+	agreement, err = s.validateRegistrationAgreementAcceptance(ctx, agreement)
+	if err != nil {
+		return "", nil, err
+	}
 	// 检查是否开放注册（默认关闭：settingService 未配置时不允许注册）
 	if s.settingService == nil || !s.settingService.IsRegistrationEnabled(ctx) {
 		return "", nil, ErrRegDisabled
@@ -255,7 +308,7 @@ func (s *AuthService) RegisterWithVerification(ctx context.Context, email, passw
 		Status:       StatusActive,
 	}
 
-	if err := s.createUserAndClaimInvitation(ctx, user, invitationRedeemCode); err != nil {
+	if err := s.createUserAndClaimInvitation(ctx, user, invitationRedeemCode, agreement); err != nil {
 		// 优先检查邮箱冲突错误（竞态条件下可能发生）
 		switch {
 		case errors.Is(err, ErrEmailExists):
@@ -1312,10 +1365,28 @@ func (s *AuthService) createUserWithRegistrationEmailGuard(ctx context.Context, 
 //
 // 无邀请码时保持原单次创建路径（不开事务）；entClient 缺失的异常配置下退化为顺序执行，
 // 并发正确性仍由 Use 的条件更新兜底（可能产生孤儿用户，但不会放行第二个注册）。
-func (s *AuthService) createUserAndClaimInvitation(ctx context.Context, user *User, invitation *RedeemCode) error {
+func (s *AuthService) createUserAndClaimInvitation(ctx context.Context, user *User, invitation *RedeemCode, agreement *RegistrationAgreementAcceptanceInput) error {
 	commitUser := func(execCtx context.Context) error {
 		if err := s.createUserWithRegistrationEmailGuard(execCtx, user); err != nil {
 			return err
+		}
+		if agreement != nil {
+			client := s.entClient
+			if tx := dbent.TxFromContext(execCtx); tx != nil {
+				client = tx.Client()
+			}
+			if client == nil {
+				return ErrServiceUnavailable
+			}
+			if _, err := client.RegistrationAgreementAcceptance.Create().
+				SetUserID(user.ID).
+				SetAgreementRevision(strings.TrimSpace(agreement.Revision)).
+				SetAcceptedAt(agreement.AcceptedAt.UTC()).
+				SetIPAddress(strings.TrimSpace(agreement.IPAddress)).
+				SetUserAgent(strings.TrimSpace(agreement.UserAgent)).
+				Save(execCtx); err != nil {
+				return err
+			}
 		}
 		if invitation == nil {
 			return nil
@@ -1333,7 +1404,7 @@ func (s *AuthService) createUserAndClaimInvitation(ctx context.Context, user *Us
 		return nil
 	}
 
-	if invitation == nil {
+	if invitation == nil && agreement == nil {
 		return commitUser(ctx)
 	}
 	if s.entClient == nil {

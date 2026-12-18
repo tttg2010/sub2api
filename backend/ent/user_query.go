@@ -22,6 +22,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/predicate"
 	"github.com/Wei-Shaw/sub2api/ent/promocodeusage"
 	"github.com/Wei-Shaw/sub2api/ent/redeemcode"
+	"github.com/Wei-Shaw/sub2api/ent/registrationagreementacceptance"
 	"github.com/Wei-Shaw/sub2api/ent/usagelog"
 	"github.com/Wei-Shaw/sub2api/ent/user"
 	"github.com/Wei-Shaw/sub2api/ent/userallowedgroup"
@@ -33,25 +34,26 @@ import (
 // UserQuery is the builder for querying User entities.
 type UserQuery struct {
 	config
-	ctx                       *QueryContext
-	order                     []user.OrderOption
-	inters                    []Interceptor
-	predicates                []predicate.User
-	withAPIKeys               *APIKeyQuery
-	withRedeemCodes           *RedeemCodeQuery
-	withSubscriptions         *UserSubscriptionQuery
-	withAssignedSubscriptions *UserSubscriptionQuery
-	withAnnouncementReads     *AnnouncementReadQuery
-	withAllowedGroups         *GroupQuery
-	withUsageLogs             *UsageLogQuery
-	withAttributeValues       *UserAttributeValueQuery
-	withPromoCodeUsages       *PromoCodeUsageQuery
-	withPaymentOrders         *PaymentOrderQuery
-	withAuthIdentities        *AuthIdentityQuery
-	withPendingAuthSessions   *PendingAuthSessionQuery
-	withPlatformQuotas        *UserPlatformQuotaQuery
-	withUserAllowedGroups     *UserAllowedGroupQuery
-	modifiers                 []func(*sql.Selector)
+	ctx                                  *QueryContext
+	order                                []user.OrderOption
+	inters                               []Interceptor
+	predicates                           []predicate.User
+	withAPIKeys                          *APIKeyQuery
+	withRedeemCodes                      *RedeemCodeQuery
+	withSubscriptions                    *UserSubscriptionQuery
+	withAssignedSubscriptions            *UserSubscriptionQuery
+	withAnnouncementReads                *AnnouncementReadQuery
+	withAllowedGroups                    *GroupQuery
+	withUsageLogs                        *UsageLogQuery
+	withAttributeValues                  *UserAttributeValueQuery
+	withPromoCodeUsages                  *PromoCodeUsageQuery
+	withPaymentOrders                    *PaymentOrderQuery
+	withAuthIdentities                   *AuthIdentityQuery
+	withRegistrationAgreementAcceptances *RegistrationAgreementAcceptanceQuery
+	withPendingAuthSessions              *PendingAuthSessionQuery
+	withPlatformQuotas                   *UserPlatformQuotaQuery
+	withUserAllowedGroups                *UserAllowedGroupQuery
+	modifiers                            []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
 	path func(context.Context) (*sql.Selector, error)
@@ -330,6 +332,28 @@ func (_q *UserQuery) QueryAuthIdentities() *AuthIdentityQuery {
 	return query
 }
 
+// QueryRegistrationAgreementAcceptances chains the current query on the "registration_agreement_acceptances" edge.
+func (_q *UserQuery) QueryRegistrationAgreementAcceptances() *RegistrationAgreementAcceptanceQuery {
+	query := (&RegistrationAgreementAcceptanceClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(user.Table, user.FieldID, selector),
+			sqlgraph.To(registrationagreementacceptance.Table, registrationagreementacceptance.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, user.RegistrationAgreementAcceptancesTable, user.RegistrationAgreementAcceptancesColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
 // QueryPendingAuthSessions chains the current query on the "pending_auth_sessions" edge.
 func (_q *UserQuery) QueryPendingAuthSessions() *PendingAuthSessionQuery {
 	query := (&PendingAuthSessionClient{config: _q.config}).Query()
@@ -583,25 +607,26 @@ func (_q *UserQuery) Clone() *UserQuery {
 		return nil
 	}
 	return &UserQuery{
-		config:                    _q.config,
-		ctx:                       _q.ctx.Clone(),
-		order:                     append([]user.OrderOption{}, _q.order...),
-		inters:                    append([]Interceptor{}, _q.inters...),
-		predicates:                append([]predicate.User{}, _q.predicates...),
-		withAPIKeys:               _q.withAPIKeys.Clone(),
-		withRedeemCodes:           _q.withRedeemCodes.Clone(),
-		withSubscriptions:         _q.withSubscriptions.Clone(),
-		withAssignedSubscriptions: _q.withAssignedSubscriptions.Clone(),
-		withAnnouncementReads:     _q.withAnnouncementReads.Clone(),
-		withAllowedGroups:         _q.withAllowedGroups.Clone(),
-		withUsageLogs:             _q.withUsageLogs.Clone(),
-		withAttributeValues:       _q.withAttributeValues.Clone(),
-		withPromoCodeUsages:       _q.withPromoCodeUsages.Clone(),
-		withPaymentOrders:         _q.withPaymentOrders.Clone(),
-		withAuthIdentities:        _q.withAuthIdentities.Clone(),
-		withPendingAuthSessions:   _q.withPendingAuthSessions.Clone(),
-		withPlatformQuotas:        _q.withPlatformQuotas.Clone(),
-		withUserAllowedGroups:     _q.withUserAllowedGroups.Clone(),
+		config:                               _q.config,
+		ctx:                                  _q.ctx.Clone(),
+		order:                                append([]user.OrderOption{}, _q.order...),
+		inters:                               append([]Interceptor{}, _q.inters...),
+		predicates:                           append([]predicate.User{}, _q.predicates...),
+		withAPIKeys:                          _q.withAPIKeys.Clone(),
+		withRedeemCodes:                      _q.withRedeemCodes.Clone(),
+		withSubscriptions:                    _q.withSubscriptions.Clone(),
+		withAssignedSubscriptions:            _q.withAssignedSubscriptions.Clone(),
+		withAnnouncementReads:                _q.withAnnouncementReads.Clone(),
+		withAllowedGroups:                    _q.withAllowedGroups.Clone(),
+		withUsageLogs:                        _q.withUsageLogs.Clone(),
+		withAttributeValues:                  _q.withAttributeValues.Clone(),
+		withPromoCodeUsages:                  _q.withPromoCodeUsages.Clone(),
+		withPaymentOrders:                    _q.withPaymentOrders.Clone(),
+		withAuthIdentities:                   _q.withAuthIdentities.Clone(),
+		withRegistrationAgreementAcceptances: _q.withRegistrationAgreementAcceptances.Clone(),
+		withPendingAuthSessions:              _q.withPendingAuthSessions.Clone(),
+		withPlatformQuotas:                   _q.withPlatformQuotas.Clone(),
+		withUserAllowedGroups:                _q.withUserAllowedGroups.Clone(),
 		// clone intermediate query.
 		sql:  _q.sql.Clone(),
 		path: _q.path,
@@ -729,6 +754,17 @@ func (_q *UserQuery) WithAuthIdentities(opts ...func(*AuthIdentityQuery)) *UserQ
 	return _q
 }
 
+// WithRegistrationAgreementAcceptances tells the query-builder to eager-load the nodes that are connected to
+// the "registration_agreement_acceptances" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *UserQuery) WithRegistrationAgreementAcceptances(opts ...func(*RegistrationAgreementAcceptanceQuery)) *UserQuery {
+	query := (&RegistrationAgreementAcceptanceClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withRegistrationAgreementAcceptances = query
+	return _q
+}
+
 // WithPendingAuthSessions tells the query-builder to eager-load the nodes that are connected to
 // the "pending_auth_sessions" edge. The optional arguments are used to configure the query builder of the edge.
 func (_q *UserQuery) WithPendingAuthSessions(opts ...func(*PendingAuthSessionQuery)) *UserQuery {
@@ -840,7 +876,7 @@ func (_q *UserQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*User, e
 	var (
 		nodes       = []*User{}
 		_spec       = _q.querySpec()
-		loadedTypes = [14]bool{
+		loadedTypes = [15]bool{
 			_q.withAPIKeys != nil,
 			_q.withRedeemCodes != nil,
 			_q.withSubscriptions != nil,
@@ -852,6 +888,7 @@ func (_q *UserQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*User, e
 			_q.withPromoCodeUsages != nil,
 			_q.withPaymentOrders != nil,
 			_q.withAuthIdentities != nil,
+			_q.withRegistrationAgreementAcceptances != nil,
 			_q.withPendingAuthSessions != nil,
 			_q.withPlatformQuotas != nil,
 			_q.withUserAllowedGroups != nil,
@@ -954,6 +991,15 @@ func (_q *UserQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*User, e
 		if err := _q.loadAuthIdentities(ctx, query, nodes,
 			func(n *User) { n.Edges.AuthIdentities = []*AuthIdentity{} },
 			func(n *User, e *AuthIdentity) { n.Edges.AuthIdentities = append(n.Edges.AuthIdentities, e) }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withRegistrationAgreementAcceptances; query != nil {
+		if err := _q.loadRegistrationAgreementAcceptances(ctx, query, nodes,
+			func(n *User) { n.Edges.RegistrationAgreementAcceptances = []*RegistrationAgreementAcceptance{} },
+			func(n *User, e *RegistrationAgreementAcceptance) {
+				n.Edges.RegistrationAgreementAcceptances = append(n.Edges.RegistrationAgreementAcceptances, e)
+			}); err != nil {
 			return nil, err
 		}
 	}
@@ -1335,6 +1381,36 @@ func (_q *UserQuery) loadAuthIdentities(ctx context.Context, query *AuthIdentity
 	}
 	query.Where(predicate.AuthIdentity(func(s *sql.Selector) {
 		s.Where(sql.InValues(s.C(user.AuthIdentitiesColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.UserID
+		node, ok := nodeids[fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "user_id" returned %v for node %v`, fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (_q *UserQuery) loadRegistrationAgreementAcceptances(ctx context.Context, query *RegistrationAgreementAcceptanceQuery, nodes []*User, init func(*User), assign func(*User, *RegistrationAgreementAcceptance)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[int64]*User)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(registrationagreementacceptance.FieldUserID)
+	}
+	query.Where(predicate.RegistrationAgreementAcceptance(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(user.RegistrationAgreementAcceptancesColumn), fks...))
 	}))
 	neighbors, err := query.All(ctx)
 	if err != nil {
