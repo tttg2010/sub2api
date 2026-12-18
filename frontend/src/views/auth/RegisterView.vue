@@ -28,6 +28,28 @@
 
       <!-- Registration Form -->
       <form v-else @submit.prevent="handleRegister" class="space-y-5">
+        <!-- V1.2 代理商邀请横幅：成功解析 -->
+        <div
+          v-if="agentInviteInfo"
+          data-testid="agent-invite-banner"
+          class="rounded-lg border border-primary-200 bg-primary-50 p-4 dark:border-primary-500/40 dark:bg-primary-900/20"
+        >
+          <p class="text-sm font-semibold text-primary-700 dark:text-primary-300">
+            你正在通过代理商 <span class="font-bold">{{ agentInviteInfo.name }}</span> 邀请注册
+          </p>
+          <p class="mt-1 text-xs text-primary-700/80 dark:text-primary-300/80">
+            方案：{{ agentInviteInfo.label }} · 付费用量按 <span class="font-bold">{{ agentInviteInfo.discount }}</span> 结算；
+            完成注册后你将仅与平台直接交易，所有充值和服务仍由平台提供。
+          </p>
+        </div>
+        <!-- V1.2 代理商邀请横幅：解析失败（降级为普通注册） -->
+        <div
+          v-else-if="agentInviteError"
+          data-testid="agent-invite-error"
+          class="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-700 dark:border-amber-500/40 dark:bg-amber-900/20 dark:text-amber-300"
+        >
+          {{ agentInviteError }}
+        </div>
         <!-- Email Input -->
         <div>
           <label for="email" class="input-label">
@@ -399,6 +421,7 @@ import {
   loadAffiliateReferralCode,
   resolveAffiliateReferralCode
 } from '@/utils/oauthAffiliate'
+import { resolveInvite, formatBpAsDiscount } from '@/api/agentCommission'
 import type { LoginAgreementDocument } from '@/types'
 
 const { t, locale } = useI18n()
@@ -459,6 +482,61 @@ const loginAgreementDocuments = ref<LoginAgreementDocument[]>([])
 const agreementAccepted = ref<boolean>(false)
 const agreementAcceptedAt = ref<string>('')
 const showAgreementModal = ref<boolean>(false)
+
+// ==================== V1.2 代理佣金 · 邀请令牌 ====================
+// 如果 URL 带 ?offer=<token>，注册前先调公开的 /invites/resolve 解析一次：
+//   - 成功 → 展示代理名 + 成交折扣，并把 intent_key 带进注册请求
+//   - 失败 → 展示错误原因（过期 / 撤销 / 名额已满），但不阻断原有注册流程
+const agentOfferToken = ref<string>('')
+const agentIntentKey = ref<string>('')
+const agentInviteInfo = ref<{ name: string; label: string; discount: string } | null>(null)
+const agentInviteError = ref<string>('')
+
+async function resolveOfferFromQuery() {
+  const raw = (route.query.offer || route.query.offer_code) as string | string[] | undefined
+  const token = Array.isArray(raw) ? raw[0] : raw
+  if (!token || typeof token !== 'string') return
+  const trimmed = token.trim()
+  if (!trimmed) return
+  agentOfferToken.value = trimmed
+  try {
+    const res = await resolveInvite(trimmed)
+    agentIntentKey.value = res.intent_key
+    agentInviteInfo.value = {
+      name: res.agent_name,
+      label: res.offer_label,
+      discount: formatBpAsDiscount(res.sale_rate_bp)
+    }
+    // 显式与旧 aff_code 互斥：有代理报价意向就清掉旧推广码缓存
+    try {
+      clearAffiliateReferralCode()
+    } catch {
+      /* ignore */
+    }
+    formData.aff_code = ''
+  } catch (err: unknown) {
+    const reason =
+      (err as { response?: { data?: { reason?: string; message?: string } } })?.response?.data
+        ?.reason || ''
+    const message =
+      (err as { response?: { data?: { message?: string } } })?.response?.data?.message || ''
+    if (reason === 'AGENT_OFFER_EXPIRED') {
+      agentInviteError.value = '邀请已过期，请向代理索取新链接。'
+    } else if (reason === 'AGENT_OFFER_REVOKED') {
+      agentInviteError.value = '邀请已被代理撤销，请向代理索取新链接。'
+    } else if (reason === 'AGENT_OFFER_EXHAUSTED') {
+      agentInviteError.value = '邀请次数已用完，请向代理索取新链接。'
+    } else if (reason === 'AGENT_OFFER_NOT_FOUND') {
+      agentInviteError.value = '邀请链接无效，请核对后再试。'
+    } else if (reason === 'AGENT_FEATURE_DISABLED') {
+      agentInviteError.value = '代理佣金功能当前未开启，按常规注册即可。'
+    } else {
+      agentInviteError.value = message || '邀请链接解析失败，按常规注册即可。'
+    }
+    agentIntentKey.value = ''
+    agentInviteInfo.value = null
+  }
+}
 
 // Turnstile
 const turnstileRef = ref<InstanceType<typeof TurnstileWidget> | null>(null)
@@ -568,6 +646,8 @@ function syncAffiliateReferralCode(): string {
 
 onMounted(async () => {
   syncAffiliateReferralCode()
+  // V1.2 代理佣金：先解析 ?offer= 令牌（失败不阻断注册）
+  await resolveOfferFromQuery()
 
   try {
     const settings = await getPublicSettings()
@@ -1076,8 +1156,13 @@ async function handleRegister(): Promise<void> {
   isLoading.value = true
 
   try {
-    const affCode = formData.aff_code.trim() || loadAffiliateReferralCode()
-    if (affCode) {
+    // 代理报价意向与旧推广返利互斥：带 intent_key 时忽略 aff_code
+    const intentKey = agentIntentKey.value
+    let affCode = formData.aff_code.trim() || loadAffiliateReferralCode()
+    if (intentKey) {
+      affCode = ''
+      formData.aff_code = ''
+    } else if (affCode) {
       formData.aff_code = affCode
     }
 
@@ -1102,7 +1187,8 @@ async function handleRegister(): Promise<void> {
                 agreement_accepted_at: agreementAcceptedAt.value || undefined
               }
             : {}),
-          ...(affCode ? { aff_code: affCode } : {})
+          ...(affCode ? { aff_code: affCode } : {}),
+          ...(intentKey ? { agent_intent_key: intentKey } : {})
         })
       )
 
@@ -1128,7 +1214,8 @@ async function handleRegister(): Promise<void> {
             agreement_accepted_at: agreementAcceptedAt.value || undefined
           }
         : {}),
-      ...(affCode ? { aff_code: affCode } : {})
+      ...(affCode ? { aff_code: affCode } : {}),
+      ...(intentKey ? { agent_intent_key: intentKey } : {})
     })
     clearAffiliateReferralCode()
 

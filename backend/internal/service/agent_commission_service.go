@@ -437,11 +437,15 @@ func (s *AgentCommissionService) Settle(ctx context.Context, serviceDay time.Tim
 			if net <= 0 {
 				continue
 			}
+			revision, err := s.repo.NextStatementRevision(ctx, agentID, serviceDay, currency)
+			if err != nil {
+				return posted, err
+			}
 			statement := &AgentStatementSummary{
 				AgentID:         agentID,
 				ServiceDay:      serviceDay,
 				Currency:        currency,
-				Revision:        1,
+				Revision:        revision,
 				EventCount:      len(evs),
 				GrossCharged:    totalCharged.Round(8).InexactFloat64(),
 				BaseTotal:       totalBase.Round(8).InexactFloat64(),
@@ -451,8 +455,13 @@ func (s *AgentCommissionService) Settle(ctx context.Context, serviceDay time.Tim
 				Status:          "posted",
 				PostedAt:        s.now(),
 			}
-			businessKey := fmt.Sprintf("accrual:%d:%s:%d", agentID, serviceDay.Format("2006-01-02"), statement.Revision)
-			memo := fmt.Sprintf("T+1 日结 %s 共 %d 笔", serviceDay.Format("2006-01-02"), len(evs))
+			// business_key 带 revision，补结不会与初次结算冲突。
+			businessKey := fmt.Sprintf("accrual:%d:%s:%d", agentID, serviceDay.Format("2006-01-02"), revision)
+			memoSuffix := ""
+			if revision > 1 {
+				memoSuffix = fmt.Sprintf("（补结 v%d）", revision)
+			}
+			memo := fmt.Sprintf("T+1 日结 %s 共 %d 笔%s", serviceDay.Format("2006-01-02"), len(evs), memoSuffix)
 			created, err := s.repo.CreateStatement(ctx, statement, businessKey, memo)
 			if err != nil {
 				return posted, err

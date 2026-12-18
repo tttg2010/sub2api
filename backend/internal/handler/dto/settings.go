@@ -448,6 +448,9 @@ type PublicSettings struct {
 
 	AffiliateEnabled bool `json:"affiliate_enabled"`
 
+	// V1.2 代理佣金总开关
+	AgentCommissionEnabled bool `json:"agent_commission_enabled"`
+
 	RiskControlEnabled bool `json:"risk_control_enabled"`
 
 	AllowUserViewErrorRequests bool `json:"allow_user_view_error_requests"`

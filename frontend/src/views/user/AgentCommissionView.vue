@@ -6,6 +6,21 @@
         <div class="h-8 w-8 animate-spin rounded-full border-2 border-primary-500 border-t-transparent"></div>
       </div>
 
+      <!-- 未开通代理档案：友好空态 -->
+      <div v-else-if="notAnAgent" class="card p-8 text-center">
+        <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-primary-50 text-primary-500 dark:bg-primary-900/20">
+          <svg class="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 11h-6M19 8v6"/>
+          </svg>
+        </div>
+        <h2 class="mt-4 text-lg font-semibold text-gray-900 dark:text-white">当前账号还不是代理商</h2>
+        <p class="mx-auto mt-2 max-w-md text-sm text-gray-500 dark:text-dark-400">
+          代理佣金工作台只对已开通代理档案的账号显示。想申请成为代理商，请联系平台运营；运营端可在
+          <span class="font-mono text-primary-600 dark:text-primary-400">/admin/agent-commission/withdrawals</span>
+          所在的「代理佣金」菜单下开通并配置你的授权区间与成交折扣。
+        </p>
+      </div>
+
       <div v-else-if="errorMessage" class="card p-6 text-sm text-red-600 dark:text-red-400">
         {{ errorMessage }}
       </div>
@@ -273,6 +288,7 @@ import {
 
 const loading = ref(true)
 const errorMessage = ref('')
+const notAnAgent = ref(false)
 const agent = ref<Agent | null>(null)
 const wallet = ref<AgentWallet | null>(null)
 const offers = ref<AgentOffer[]>([])
@@ -298,11 +314,20 @@ onMounted(load)
 async function load() {
   loading.value = true
   errorMessage.value = ''
+  notAnAgent.value = false
   try {
     agent.value = await agentCommissionAPI.getSelf()
     await Promise.all([refreshWallet(), refreshOffers(), refreshStatements(), refreshSupport()])
   } catch (err: unknown) {
-    errorMessage.value = humanizeError(err, '无法加载代理信息，请稍后再试。')
+    const reason = (err as { response?: { data?: { reason?: string } } })?.response?.data?.reason || ''
+    if (reason === 'AGENT_NOT_FOUND') {
+      // 当前账号还没有代理档案；展示引导页而不是错误
+      notAnAgent.value = true
+    } else if (reason === 'AGENT_FEATURE_DISABLED') {
+      errorMessage.value = '代理佣金功能当前未开启，请联系平台运营。'
+    } else {
+      errorMessage.value = humanizeError(err, '无法加载代理信息，请稍后再试。')
+    }
   } finally {
     loading.value = false
   }

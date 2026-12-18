@@ -710,6 +710,17 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    // V1.2 代理佣金 · 代理商管理（列表 + 开通 + 详情 + 代建报价）
+    path: '/admin/agent-commission/agents',
+    name: 'AdminAgentCommissionAgents',
+    component: () => import('@/views/admin/AgentCommissionAgentsView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: '代理佣金 · 代理商管理'
+    }
+  },
+  {
     // V1.2 代理佣金 · 提现受理
     path: '/admin/agent-commission/withdrawals',
     name: 'AdminAgentCommissionWithdrawals',
