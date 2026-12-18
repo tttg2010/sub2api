@@ -466,6 +466,21 @@ RETURNING id, posted_at
 	return s, nil
 }
 
+func (r *agentCommissionRepository) NextStatementRevision(ctx context.Context, agentID int64, serviceDay time.Time, currency string) (int, error) {
+	var max sql.NullInt64
+	err := r.db.QueryRowContext(ctx, `
+SELECT MAX(revision) FROM agent_daily_statements
+ WHERE agent_id = $1 AND service_day = $2 AND currency = $3
+`, agentID, serviceDay, currency).Scan(&max)
+	if err != nil {
+		return 0, err
+	}
+	if !max.Valid {
+		return 1, nil
+	}
+	return int(max.Int64) + 1, nil
+}
+
 func (r *agentCommissionRepository) ListStatementsByAgent(ctx context.Context, agentID int64, page, pageSize int) ([]*service.AgentStatementSummary, int, error) {
 	if pageSize <= 0 || pageSize > 500 {
 		pageSize = 20
@@ -677,24 +692,32 @@ func (r *agentCommissionRepository) ListWithdrawals(ctx context.Context, f servi
 	if f.Page <= 0 {
 		f.Page = 1
 	}
+	// 分两组参数：filterArgs 只带 WHERE 条件（给 COUNT），
+	// listArgs 在 filterArgs 后追加 LIMIT/OFFSET，占位符以当前长度 +1 递增。
+	// 这样 COUNT 不会出现 $3/$4 悬空而列表仍能复用同一组条件。
+	filterArgs := []any{}
 	conds := []string{}
-	args := []any{f.PageSize, (f.Page - 1) * f.PageSize}
 	if f.AgentID > 0 {
-		conds = append(conds, fmt.Sprintf("agent_id = $%d", len(args)+1))
-		args = append(args, f.AgentID)
+		filterArgs = append(filterArgs, f.AgentID)
+		conds = append(conds, fmt.Sprintf("agent_id = $%d", len(filterArgs)))
 	}
 	if f.State != "" {
-		conds = append(conds, fmt.Sprintf("state = $%d", len(args)+1))
-		args = append(args, f.State)
+		filterArgs = append(filterArgs, f.State)
+		conds = append(conds, fmt.Sprintf("state = $%d", len(filterArgs)))
 	}
 	where := "TRUE"
 	if len(conds) > 0 {
 		where = strings.Join(conds, " AND ")
 	}
+	listArgs := append([]any{}, filterArgs...)
+	listArgs = append(listArgs, f.PageSize, (f.Page-1)*f.PageSize)
+	limitPos := fmt.Sprintf("$%d", len(filterArgs)+1)
+	offsetPos := fmt.Sprintf("$%d", len(filterArgs)+2)
+
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT id, ticket, agent_id, currency, amount, state, external_ref, payout_memo, created_by, created_at, updated_at
        FROM agent_withdrawals WHERE `+where+`
-      ORDER BY id DESC LIMIT $1 OFFSET $2`, args...)
+      ORDER BY id DESC LIMIT `+limitPos+` OFFSET `+offsetPos, listArgs...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -710,7 +733,7 @@ func (r *agentCommissionRepository) ListWithdrawals(ctx context.Context, f servi
 	}
 	var total int
 	countSQL := `SELECT COUNT(*) FROM agent_withdrawals WHERE ` + where
-	if err := r.db.QueryRowContext(ctx, countSQL, args[2:]...).Scan(&total); err != nil {
+	if err := r.db.QueryRowContext(ctx, countSQL, filterArgs...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	return out, total, rows.Err()

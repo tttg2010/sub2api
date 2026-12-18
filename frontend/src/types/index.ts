@@ -143,6 +143,8 @@ export interface RegisterRequest {
   promo_code?: string
   invitation_code?: string
   aff_code?: string
+  // V1.2 代理佣金：携带注册意向 key 会把 aff_code 自动置空（互斥）
+  agent_intent_key?: string
   agreement_accepted?: boolean
   agreement_revision?: string
   agreement_accepted_at?: string
@@ -289,6 +291,8 @@ export interface PublicSettings {
   plugin_management_enabled: boolean
   service_quota_enabled: boolean
   affiliate_enabled: boolean
+  /** V1.2 代理佣金总开关 */
+  agent_commission_enabled?: boolean
   allow_user_view_error_requests?: boolean
   /** True when the deployment configures MCP_PUBLIC_URL; MCP is disabled otherwise. */
   mcp_enabled?: boolean

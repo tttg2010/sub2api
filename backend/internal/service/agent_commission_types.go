@@ -300,6 +300,9 @@ type AgentCommissionRepository interface {
 	MarkEventsPosted(ctx context.Context, statementID int64, eventIDs []int64) error
 	CreateStatement(ctx context.Context, s *AgentStatementSummary, walletEntryBusinessKey string, memo string) (*AgentStatementSummary, error)
 	ListStatementsByAgent(ctx context.Context, agentID int64, page, pageSize int) ([]*AgentStatementSummary, int, error)
+	// NextStatementRevision 返回同 (agent, day, currency) 的下一个可用 revision；
+	// 没有历史记录时返回 1，有记录时返回 max+1。
+	NextStatementRevision(ctx context.Context, agentID int64, serviceDay time.Time, currency string) (int, error)
 
 	// 钱包：原子性累加，金额由调用方算好
 	ApplyWalletMutation(ctx context.Context, m WalletMutation) (*AgentWallet, error)
