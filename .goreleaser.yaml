@@ -5,6 +5,9 @@ project_name: sub2api
 before:
   hooks:
     - go mod tidy -C backend
+    # V1.2 必须：生成 backend/internal/web/dist 供 -tags=embed 嵌入
+    # 没这一步的 release 会内嵌空目录，导致侧边栏新菜单/友好空态等前端变更丢失
+    - sh -euxc "corepack enable && corepack prepare pnpm@9 --activate && cd frontend && pnpm install --frozen-lockfile --prefer-offline && pnpm run build"
 
 builds:
   - id: sub2api
