@@ -319,9 +319,14 @@ async function load() {
     agent.value = await agentCommissionAPI.getSelf()
     await Promise.all([refreshWallet(), refreshOffers(), refreshStatements(), refreshSupport()])
   } catch (err: unknown) {
-    const reason = (err as { response?: { data?: { reason?: string } } })?.response?.data?.reason || ''
+    // axios 拦截器把错误扁平化为 {status, code, reason, message}，直接读 err.reason；
+    // 同时兼容少数路径下 err.response.data.reason 的原始形状，便于手工测试。
+    const anyErr = err as {
+      reason?: string
+      response?: { data?: { reason?: string } }
+    }
+    const reason = anyErr?.reason || anyErr?.response?.data?.reason || ''
     if (reason === 'AGENT_NOT_FOUND') {
-      // 当前账号还没有代理档案；展示引导页而不是错误
       notAnAgent.value = true
     } else if (reason === 'AGENT_FEATURE_DISABLED') {
       errorMessage.value = '代理佣金功能当前未开启，请联系平台运营。'

@@ -515,11 +515,13 @@ async function resolveOfferFromQuery() {
     }
     formData.aff_code = ''
   } catch (err: unknown) {
-    const reason =
-      (err as { response?: { data?: { reason?: string; message?: string } } })?.response?.data
-        ?.reason || ''
-    const message =
-      (err as { response?: { data?: { message?: string } } })?.response?.data?.message || ''
+    const anyErr = err as {
+      reason?: string
+      message?: string
+      response?: { data?: { reason?: string; message?: string } }
+    }
+    const reason = anyErr?.reason || anyErr?.response?.data?.reason || ''
+    const message = anyErr?.response?.data?.message || anyErr?.message || ''
     if (reason === 'AGENT_OFFER_EXPIRED') {
       agentInviteError.value = '邀请已过期，请向代理索取新链接。'
     } else if (reason === 'AGENT_OFFER_REVOKED') {
@@ -736,37 +738,13 @@ function applyLoginAgreementSettings(settings: {
       ? `${loginAgreementUpdatedAt.value}:${documents.map((doc) => `${doc.id}:${doc.title}`).join('|')}`
       : '')
 
-  agreementAccepted.value = !loginAgreementEnabled.value || hasAcceptedLoginAgreement(loginAgreementRevision.value)
-  agreementAcceptedAt.value = agreementAccepted.value
-    ? loadAcceptedLoginAgreementAt(loginAgreementRevision.value)
-    : ''
+  // 强制要求用户每次打开注册页都显式勾选同意，才能提交注册或走 OAuth 快捷注册。
+  // 这里不复用已存储的历史同意记录——避免用户完全跳过阅读。
+  agreementAccepted.value = !loginAgreementEnabled.value
+  agreementAcceptedAt.value = ''
   errors.agreement = ''
   showAgreementModal.value =
     loginAgreementEnabled.value && !agreementAccepted.value && loginAgreementMode.value !== 'checkbox'
-}
-
-function loadLoginAgreementConsent(revision: string): { revision?: string; accepted_at?: string } | null {
-  if (!revision) {
-    return null
-  }
-  try {
-    const raw = localStorage.getItem(LOGIN_AGREEMENT_STORAGE_KEY)
-    if (!raw) {
-      return null
-    }
-    const parsed = JSON.parse(raw) as { revision?: string; accepted_at?: string }
-    return parsed.revision === revision ? parsed : null
-  } catch {
-    return null
-  }
-}
-
-function hasAcceptedLoginAgreement(revision: string): boolean {
-  return Boolean(loadLoginAgreementConsent(revision))
-}
-
-function loadAcceptedLoginAgreementAt(revision: string): string {
-  return loadLoginAgreementConsent(revision)?.accepted_at || ''
 }
 
 function acceptLoginAgreement(): void {
