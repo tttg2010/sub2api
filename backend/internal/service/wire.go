@@ -1001,6 +1001,7 @@ var ProviderSet = wire.NewSet(
 	NewModelPlazaService,
 	NewContentModerationService,
 	NewAffiliateService,
+	ProvideAgentCommissionService, // V1.2 代理佣金
 	ProvidePaymentConfigService,
 	ProvidePaymentService,
 	ProvidePaymentOrderExpiryService,
@@ -1120,4 +1121,9 @@ func ProvideClaudeResetCreditService(accounts AccountRepository, tokens *ClaudeT
 	s := NewClaudeResetCreditService(accounts, tokens, proxies, settings)
 	s.ConfigureRedemption(idem, locks)
 	return s
+}
+
+// ProvideAgentCommissionService 组装 V1.2 代理佣金服务，复用 SettingService 作为配置源。
+func ProvideAgentCommissionService(repo AgentCommissionRepository, settings *SettingService) *AgentCommissionService {
+	return NewAgentCommissionService(repo, settings)
 }
