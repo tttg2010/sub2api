@@ -650,6 +650,18 @@ gateway:
     # 负载感知选择时优先用尽「会话窗口最早重置」的账号；false 保持
     # 原有「优先级 → 负载率 → LRU」行为（默认）。
     prefer_soonest_reset: false
+    # Stable Anthropic conversation anchor for multi-turn requests without
+    # metadata.user_id or cache_control. When enabled, a conversation whose
+    # first user message is at least 64 bytes is pinned using system + first
+    # user message + client context, so growing later turns keep the same
+    # account and can reuse the upstream prompt cache. Short/generic first
+    # messages keep the legacy full-message digest to avoid cross-session
+    # collisions. Default false preserves the existing scheduling behavior.
+    # 针对未提供 metadata.user_id / cache_control 的 Anthropic 多轮请求，
+    # 使用 system + 首条 user 消息（至少 64 字节）+ 客户端上下文生成稳定会话锚点，
+    # 让后续轮次保持同一账号并复用上游 Prompt Cache。首条消息过短时仍用旧的
+    # 全量消息摘要，避免通用问候语跨会话碰撞。默认 false。
+    stable_conversation_anchor_enabled: false
     # Enable batch load calculation for scheduling
     # 启用调度批量负载计算
     load_batch_enabled: true
