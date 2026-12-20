@@ -239,8 +239,17 @@
               </div>
             </template>
           </template>
+          <!-- Dedicated USDT balance top-up. This flow never enters ordinary gateway orders. -->
+          <template v-else-if="activeTab === 'gate-usdt'">
+            <GateUSDTPanel
+              :enabled="checkout.gate_usdt_enabled === true"
+              :min-amount="checkout.gate_usdt_min"
+              :max-amount="checkout.gate_usdt_max"
+              @completed="handleGateUSDTCompleted"
+            />
+          </template>
         </template>
-        <div v-if="(checkout.help_text || checkout.help_image_url) && paymentPhase === 'select' && !selectedPlan" class="card p-4">
+        <div v-if="(checkout.help_text || checkout.help_image_url) && paymentPhase === 'select' && !selectedPlan && activeTab !== 'gate-usdt'" class="card p-4">
           <div class="flex flex-col items-center gap-3">
             <img v-if="checkout.help_image_url" :src="checkout.help_image_url" alt=""
               class="h-40 max-w-full cursor-pointer rounded-lg object-contain transition-opacity hover:opacity-80"
@@ -314,6 +323,7 @@ import {
 import { platformAccentBarClass, platformBadgeLightClass, platformBadgeClass, platformTextClass, platformLabel } from '@/utils/platformColors'
 import SubscriptionPlanCard from '@/components/payment/SubscriptionPlanCard.vue'
 import PaymentStatusPanel from '@/components/payment/PaymentStatusPanel.vue'
+import GateUSDTPanel from '@/components/payment/GateUSDTPanel.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { DEFAULT_PAYMENT_CURRENCY, formatPaymentAmount, normalizePaymentCurrency } from '@/components/payment/currency'
 import { planValiditySuffix as validitySuffixOf } from '@/components/payment/validity'
@@ -350,7 +360,7 @@ const loading = ref(true)
 const submitting = ref(false)
 const errorMessage = ref('')
 const errorHintMessage = ref('')
-const activeTab = ref<'recharge' | 'subscription'>('recharge')
+const activeTab = ref<'recharge' | 'subscription' | 'gate-usdt'>('recharge')
 const amount = ref<number | null>(null)
 const selectedMethod = ref('')
 const selectedPlan = ref<SubscriptionPlan | null>(null)
@@ -532,6 +542,7 @@ const checkout = ref<CheckoutInfoResponse>({
   methods: {}, global_min: 0, global_max: 0,
   plans: [], balance_disabled: false, balance_recharge_multiplier: 1, subscription_usd_to_cny_rate: 0, recharge_fee_rate: 0, help_text: '', help_image_url: '', stripe_publishable_key: '',
   recharge_bonus_tiers: [], recharge_bonus_mode: 'bonus', recharge_bonus_notice: '',
+  gate_usdt_enabled: false, gate_usdt_min: 1, gate_usdt_max: 0,
 })
 
 const renderedHelpText = computed(() => DOMPurify.sanitize(
@@ -548,10 +559,18 @@ const renderedBonusNotice = computed(() => {
 // 订阅功能开关（public settings 的 subscription_enabled，opt-out）。关闭后购买页只保留充值：
 // 不再渲染「订阅」tab，只剩单个 tab 时顶部切换器也随之隐藏。
 const subscriptionEnabled = computed(() => resolveFeatureFlag(appStore.cachedPublicSettings, FeatureFlags.subscription))
+const visibleMethods = computed(() => getVisibleMethods(checkout.value.methods))
+const enabledMethods = computed(() => Object.keys(visibleMethods.value))
 
 const tabs = computed(() => {
-  const result: { key: 'recharge' | 'subscription'; label: string }[] = []
-  if (!checkout.value.balance_disabled) result.push({ key: 'recharge', label: t('payment.tabTopUp') })
+  const result: { key: 'recharge' | 'subscription' | 'gate-usdt'; label: string }[] = []
+  // Do not render an unusable ordinary recharge screen when the deployment only exposes USDT.
+  const gateAvailable = !checkout.value.balance_disabled && checkout.value.gate_usdt_enabled === true
+  const ordinaryRechargeAvailable = !checkout.value.balance_disabled && (!gateAvailable || enabledMethods.value.length > 0)
+  if (ordinaryRechargeAvailable) result.push({ key: 'recharge', label: t('payment.tabTopUp') })
+  // When USDT is the only balance payment path, make it the first visible tab instead of
+  // landing on an unusable ordinary-payment placeholder. Subscription remains available beside it.
+  if (gateAvailable) result.push({ key: 'gate-usdt', label: t('payment.tabGateUsdt') })
   if (subscriptionEnabled.value) result.push({ key: 'subscription', label: t('payment.tabSubscribe') })
   return result
 })
@@ -565,8 +584,6 @@ watch(tabs, (available) => {
   if (leavingSubscription) selectedPlan.value = null
 })
 
-const visibleMethods = computed(() => getVisibleMethods(checkout.value.methods))
-const enabledMethods = computed(() => Object.keys(visibleMethods.value))
 const validAmount = computed(() => amount.value ?? 0)
 const balanceRechargeMultiplier = computed(() => {
   const multiplier = checkout.value.balance_recharge_multiplier
@@ -830,6 +847,11 @@ async function handleSubmitRecharge() {
 async function confirmSubscribe() {
   if (!selectedPlan.value || submitting.value) return
   await createOrder(selectedPlan.value.price, 'subscription', selectedPlan.value.id)
+}
+
+function handleGateUSDTCompleted() {
+  // The server status is authoritative; refresh the account balance without blocking the status UI.
+  authStore.refreshUser().catch(() => {})
 }
 
 async function createOrder(orderAmount: number, orderType: OrderType, planId?: number, options: CreateOrderOptions = {}) {
@@ -1166,6 +1188,9 @@ onMounted(async () => {
   try {
     const res = await paymentAPI.getCheckoutInfo()
     checkout.value = res.data
+    if (route.query.tab === 'gate-usdt' && tabs.value.some(tab => tab.key === 'gate-usdt')) {
+      activeTab.value = 'gate-usdt'
+    }
     if (enabledMethods.value.length) {
       const order: readonly string[] = METHOD_ORDER
       const sorted = [...enabledMethods.value].sort((a, b) => {
