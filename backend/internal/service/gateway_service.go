@@ -37,7 +37,10 @@ const (
 	claudeAPIURL            = "https://api.anthropic.com/v1/messages?beta=true"
 	claudeAPICountTokensURL = "https://api.anthropic.com/v1/messages/count_tokens?beta=true"
 	stickySessionTTL        = time.Hour // 粘性会话TTL
-	defaultMaxLineSize      = 500 * 1024 * 1024
+	// stableConversationAnchorMinBytes：首条 user 消息至少需要这么多字节才用其作为
+	// 会话锚点，避免 "hi" 等通用短消息把不同会话粘到同一个账号。
+	stableConversationAnchorMinBytes = 64
+	defaultMaxLineSize               = 500 * 1024 * 1024
 	// Canonical Claude Code banner. Keep it EXACT (no trailing whitespace/newlines)
 	// to match real Claude CLI traffic as closely as possible. When we need a visual
 	// separator between system blocks, we add "\n\n" at concatenation time.
@@ -1052,6 +1055,21 @@ func (s *GatewayService) GenerateSessionHash(parsed *ParsedRequest) string {
 		return hash
 	}
 
+	// 2.5 可选：Anthropic 多轮请求通常不带 metadata.user_id 或 cache_control。
+	// 用 system + 首条 user 消息做稳定锚点：
+	// - 后续轮次即使追加了 assistant/user 消息，锚点仍保持不变；
+	// - 请求可以稳定落到同一上游账号，从而命中该账号的 Prompt Cache，降低首 Token 延迟。
+	// 仅首条 user 消息足够长时启用，避免通用短问候造成跨会话碰撞。
+	if s != nil && s.cfg != nil && s.cfg.Gateway.Scheduling.StableConversationAnchorEnabled {
+		if hash := s.generateStableAnthropicConversationAnchorHash(parsed); hash != "" {
+			slog.Info("sticky.hash_source",
+				"source", "stable_conversation_anchor",
+				"hash", hash,
+			)
+			return hash
+		}
+	}
+
 	// 3. 最后 fallback: 使用 session上下文 + system + 所有消息的完整摘要串
 	var combined strings.Builder
 	// 混入请求上下文区分因子，避免不同用户相同消息产生相同 hash
@@ -1082,6 +1100,35 @@ func (s *GatewayService) GenerateSessionHash(parsed *ParsedRequest) string {
 	}
 
 	return ""
+}
+
+// generateStableAnthropicConversationAnchorHash 生成 Anthropic 多轮对话的稳定锚点。
+// 返回空字符串表示首条 user 消息为空或过短，应由调用方回退到原有全量摘要。
+func (s *GatewayService) generateStableAnthropicConversationAnchorHash(parsed *ParsedRequest) string {
+	if s == nil || parsed == nil || parsed.protocol != domain.PlatformAnthropic {
+		return ""
+	}
+	firstUser := extractFirstUserMessageTextFromRaw(parsed.MessagesRaw())
+	if len(strings.TrimSpace(firstUser)) < stableConversationAnchorMinBytes {
+		return ""
+	}
+
+	var combined strings.Builder
+	combined.WriteString("anthropic-conversation-anchor-v1|")
+	if ctx := parsed.SessionContext; ctx != nil {
+		combined.WriteString(ctx.ClientIP)
+		combined.WriteString(":")
+		combined.WriteString(NormalizeSessionUserAgent(ctx.UserAgent))
+		combined.WriteString(":")
+		combined.WriteString(strconv.FormatInt(ctx.APIKeyID, 10))
+		combined.WriteString("|")
+	}
+	if systemText := extractTextFromSystemRaw(parsed.SystemRaw()); systemText != "" {
+		combined.WriteString(systemText)
+	}
+	combined.WriteString("|first_user|")
+	combined.WriteString(firstUser)
+	return s.hashContent(combined.String())
 }
 
 // BindStickySession sets session -> account binding with standard TTL.
@@ -1280,6 +1327,42 @@ func appendMessageTextsFromRaw(builder *strings.Builder, raw []byte) {
 		}
 		return true
 	})
+}
+
+// extractFirstUserMessageTextFromRaw 提取 Anthropic messages 中第一条 user 消息的文本。
+// 只读取文本块/字符串内容；图片-only 的首条消息返回空串，由调用方回退到全量摘要。
+func extractFirstUserMessageTextFromRaw(raw []byte) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	messages := parseRawJSONView(raw)
+	if !messages.IsArray() {
+		return ""
+	}
+	for _, msg := range messages.Array() {
+		if msg.Get("role").String() != "user" {
+			continue
+		}
+		if content := msg.Get("content"); content.Exists() {
+			if text := extractTextFromContentRaw(content); text != "" {
+				return text
+			}
+		}
+		parts := msg.Get("parts")
+		if parts.IsArray() {
+			var b strings.Builder
+			parts.ForEach(func(_, part gjson.Result) bool {
+				if text := part.Get("text").String(); text != "" {
+					_, _ = b.WriteString(text)
+				}
+				return true
+			})
+			if b.Len() > 0 {
+				return b.String()
+			}
+		}
+	}
+	return ""
 }
 
 func appendResponsesSessionAnchorFromRaw(builder *strings.Builder, raw []byte) {
