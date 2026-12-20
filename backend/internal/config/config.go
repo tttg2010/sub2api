@@ -1617,6 +1617,11 @@ type GatewaySchedulingConfig struct {
 	StickySessionMaxWaiting  int           `mapstructure:"sticky_session_max_waiting"`
 	StickySessionWaitTimeout time.Duration `mapstructure:"sticky_session_wait_timeout"`
 
+	// StableConversationAnchorEnabled 为非显式会话标识的 Anthropic 多轮请求提供
+	// 稳定的会话哈希：system + 首条 user 消息（需足够长以降低碰撞）+ 客户端上下文。
+	// 默认 false，保持既有调度行为不变。
+	StableConversationAnchorEnabled bool `mapstructure:"stable_conversation_anchor_enabled"`
+
 	// 兜底排队配置
 	FallbackWaitTimeout time.Duration `mapstructure:"fallback_wait_timeout"`
 	FallbackMaxWaiting  int           `mapstructure:"fallback_max_waiting"`
@@ -2723,6 +2728,7 @@ func setDefaults() {
 	viper.SetDefault("gateway.sse_event_max_lines", 4096)
 	viper.SetDefault("gateway.scheduling.sticky_session_max_waiting", 3)
 	viper.SetDefault("gateway.scheduling.sticky_session_wait_timeout", 120*time.Second)
+	viper.SetDefault("gateway.scheduling.stable_conversation_anchor_enabled", false)
 	viper.SetDefault("gateway.scheduling.fallback_wait_timeout", 30*time.Second)
 	viper.SetDefault("gateway.scheduling.fallback_max_waiting", 100)
 	viper.SetDefault("gateway.scheduling.fallback_selection_mode", "last_used")
