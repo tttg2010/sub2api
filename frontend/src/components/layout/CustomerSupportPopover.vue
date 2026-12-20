@@ -210,7 +210,7 @@ const roles = computed<Role[]>(() => [
   },
   {
     key: 'service',
-    src: null,
+    src: '/qr/service.jpg',
     i18nName: 'customerSupport.roles.service.name',
     i18nDesc: 'customerSupport.roles.service.desc',
     i18nChip: 'customerSupport.roles.service.chip',
@@ -218,7 +218,7 @@ const roles = computed<Role[]>(() => [
   },
   {
     key: 'pre_sales',
-    src: null,
+    src: '/qr/pre-sales.jpg',
     i18nName: 'customerSupport.roles.preSales.name',
     i18nDesc: 'customerSupport.roles.preSales.desc',
     i18nChip: 'customerSupport.roles.preSales.chip',
@@ -226,7 +226,7 @@ const roles = computed<Role[]>(() => [
   },
   {
     key: 'after_sales',
-    src: null,
+    src: '/qr/after-sales.jpg',
     i18nName: 'customerSupport.roles.afterSales.name',
     i18nDesc: 'customerSupport.roles.afterSales.desc',
     i18nChip: 'customerSupport.roles.afterSales.chip',

@@ -58,6 +58,15 @@ func (s *PaymentOrderExpiryService) Start() {
 	if s == nil || s.paymentSvc == nil || s.interval <= 0 {
 		return
 	}
+	// Gate uses its own ticker, context and PostgreSQL round lock. A slow
+	// private-wallet request must never hold up ordinary payment expiry.
+	if g := s.paymentSvc.gateUSDT; g != nil && g.wallet != nil {
+		s.wg.Add(1)
+		go func() {
+			defer s.wg.Done()
+			s.paymentSvc.runGateScanner(s.stopCh)
+		}()
+	}
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()

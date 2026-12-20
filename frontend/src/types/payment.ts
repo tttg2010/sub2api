@@ -23,6 +23,29 @@ export type PaymentType = 'alipay' | 'wxpay' | 'alipay_direct' | 'wxpay_direct' 
 
 export type OrderType = 'balance' | 'subscription'
 
+export type GateUSDTOrderStatus = 'PENDING' | 'COMPLETED' | 'EXPIRED' | 'REVIEW'
+
+/** Dedicated USDT balance top-up order. This flow is intentionally separate from gateway orders. */
+export interface GateUSDTOrder {
+  trade_no: string
+  /** Integer USD credited to the user balance (1 USDT = 1 USD). */
+  amount: number
+  /** Exact six-decimal USDT amount to send, including the recognition tail. */
+  pay_amount: string
+  paid_amount?: string
+  network: 'TRON/TRC20'
+  /** Returned only for the authenticated user's newly-created/detail active order. */
+  address?: string
+  status: GateUSDTOrderStatus
+  created_at: string
+  expires_at: string
+  paid_at?: string
+  tx_id?: string
+  user_id?: number
+  review_reason?: string
+  review_tx_id?: string
+}
+
 // ==================== Configuration ====================
 
 /** 充值赠送档位：支付金额 ≥ min_amount 时在到账基数上赠送 bonus_percent% */
@@ -90,6 +113,12 @@ export interface CheckoutInfoResponse {
   alipay_force_qrcode?: boolean
   /** When true, official Alipay mobile orders use precreate plus an Alipay app deep link */
   alipay_mobile_precreate_deep_link?: boolean
+  /** Dedicated direct USDT balance top-up is available. */
+  gate_usdt_enabled?: boolean
+  /** Optional integer USD lower bound for the dedicated USDT flow. */
+  gate_usdt_min?: number
+  /** Optional integer USD upper bound for the dedicated USDT flow. */
+  gate_usdt_max?: number
 }
 
 // ==================== Orders ====================

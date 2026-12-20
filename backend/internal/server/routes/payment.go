@@ -47,6 +47,12 @@ func RegisterPaymentRoutes(
 		authenticated.GET("/checkout-info", paymentHandler.GetCheckoutInfo)
 		authenticated.GET("/plans", paymentHandler.GetPlans)
 		authenticated.GET("/limits", paymentHandler.GetLimits)
+		gateUSDT := authenticated.Group("/gate-usdt")
+		{
+			gateUSDT.POST("/orders", paymentHandler.CreateGateUSDTOrder)
+			gateUSDT.GET("/orders", paymentHandler.ListGateUSDTOrders)
+			gateUSDT.GET("/orders/:trade_no", paymentHandler.GetGateUSDTOrder)
+		}
 
 		orders := authenticated.Group("/orders")
 		{
@@ -111,6 +117,12 @@ func RegisterPaymentRoutes(
 			adminOrders.POST("/:id/retry", adminPaymentHandler.RetryFulfillment)
 			adminOrders.POST("/:id/refund", adminPaymentHandler.ProcessRefund)
 			adminOrders.POST("/:id/refund/query", adminPaymentHandler.QueryAndFinalizeRefund)
+		}
+
+		// Gate USDT direct balance recharge orders (read-only).
+		gateUSDT := adminGroup.Group("/gate-usdt")
+		{
+			gateUSDT.GET("/orders", adminPaymentHandler.ListGateUSDTOrders)
 		}
 
 		// Subscription Plans
