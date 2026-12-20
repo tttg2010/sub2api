@@ -181,6 +181,7 @@ export default {
     channels: '渠道管理',
     availableChannels: '可用渠道',
     modelPlaza: '模型广场',
+    customerSupport: '客服支持',
     subscriptions: '订阅管理',
     accounts: '账号管理',
     plugins: '插件管理',
@@ -195,7 +196,6 @@ export default {
     collapse: '收起',
     expand: '展开',
     logout: '退出登录',
-    github: 'GitHub',
     mySubscriptions: '我的订阅',
     buySubscription: '充值/订阅',
     recharge: '充值',
@@ -457,6 +457,37 @@ export default {
     verifyFailed: '验证失败，请重试',
     notEnabled: '此操作需要开启二次验证，请先在个人资料中启用 TOTP。',
     adminApiKeyForbidden: '管理 API Key 无法执行此操作，请使用已通过二次验证的管理员会话。'
+  },
+
+  // Customer Support (header popover with 4 WeChat QR codes)
+  customerSupport: {
+    title: '微信联系我们',
+    subtitle: '扫码添加对应角色微信，1v1 服务',
+    hours: '当前在线 · 工作日 9:00 – 21:00',
+    docsLink: '查看文档中心',
+    mockPending: '二维码待上传',
+    roles: {
+      tech: {
+        name: '技术支持',
+        desc: '集成 / 报错 / API',
+        chip: '7×24'
+      },
+      service: {
+        name: '客服',
+        desc: '日常咨询 · 通用',
+        chip: '在线'
+      },
+      preSales: {
+        name: '售前',
+        desc: '选型 / 报价 / 合作',
+        chip: '商务'
+      },
+      afterSales: {
+        name: '售后',
+        desc: '退款 / 发票 / 投诉',
+        chip: '优先'
+      }
+    }
   },
 
   // Dashboard

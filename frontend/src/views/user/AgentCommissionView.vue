@@ -15,9 +15,7 @@
         </div>
         <h2 class="mt-4 text-lg font-semibold text-gray-900 dark:text-white">当前账号还不是代理商</h2>
         <p class="mx-auto mt-2 max-w-md text-sm text-gray-500 dark:text-dark-400">
-          代理佣金工作台只对已开通代理档案的账号显示。想申请成为代理商，请联系平台运营；运营端可在
-          <span class="font-mono text-primary-600 dark:text-primary-400">/admin/agent-commission/withdrawals</span>
-          所在的「代理佣金」菜单下开通并配置你的授权区间与成交折扣。
+          代理佣金工作台只对已开通代理档案的账号显示。想申请成为代理商，请联系平台运营。
         </p>
       </div>
 
