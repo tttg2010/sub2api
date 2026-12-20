@@ -186,6 +186,7 @@ type TopUsersByCurrency map[string][]TopUserStat
 // --- Service ---
 
 type PaymentService struct {
+	gateUSDT                 *gateUSDTRuntime
 	providerMu               sync.Mutex
 	providersLoaded          bool
 	entClient                *dbent.Client

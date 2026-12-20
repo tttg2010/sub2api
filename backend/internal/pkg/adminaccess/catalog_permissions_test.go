@@ -3,7 +3,7 @@ package adminaccess
 import "testing"
 
 func TestScopedPermissionCatalogRequiresExplicitGrant(t *testing.T) {
-	for _, id := range []string{"accounts.identity.read", "accounts.usage.read", "accounts.options.write", "accounts.rate.write", "groups.list.read", "groups.capacity.read", "openai.tokens.refresh"} {
+	for _, id := range []string{"accounts.identity.read", "accounts.usage.read", "accounts.options.write", "accounts.rate.write", "groups.list.read", "groups.capacity.read", "openai.tokens.refresh", "payment.gate_usdt.read"} {
 		found := false
 		for _, entry := range PermissionCatalog() {
 			if entry.ID == id {

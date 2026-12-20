@@ -96,159 +96,159 @@ var WithdrawalAllowedTransitions = map[string][]string{
 
 // Agent 表示一个代理档案，是对外业务的最小主体。
 type Agent struct {
-	ID                 int64
-	UserID             int64
-	Name               string
-	Status             string
-	ContractVersion    string
-	AllowMinRateBp     int
-	AllowMaxRateBp     int
-	DefaultSaleRateBp  int
-	BaseRateBp         int // 从设置/合同里读取的代理结算底价
-	Contact            string
-	PayoutAccount      string
-	PayoutVerified     bool
-	Notes              string
-	CreatedAt          time.Time
-	UpdatedAt          time.Time
+	ID                int64     `json:"id"`
+	UserID            int64     `json:"user_id"`
+	Name              string    `json:"name"`
+	Status            string    `json:"status"`
+	ContractVersion   string    `json:"contract_version"`
+	AllowMinRateBp    int       `json:"allow_min_rate_bp"`
+	AllowMaxRateBp    int       `json:"allow_max_rate_bp"`
+	DefaultSaleRateBp int       `json:"default_sale_rate_bp"`
+	BaseRateBp        int       `json:"base_rate_bp"` // 从设置/合同里读取的代理结算底价
+	Contact           string    `json:"contact"`
+	PayoutAccount     string    `json:"payout_account"`
+	PayoutVerified    bool      `json:"payout_verified"`
+	Notes             string    `json:"notes"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
 }
 
 // AgentOffer 表示一份可邀请的报价方案。
 type AgentOffer struct {
-	ID         int64
-	AgentID    int64
-	Label      string
-	SaleRateBp int
-	BaseRateBp int
-	Status     string
-	MaxUses    int
-	UsedCount  int
-	ExpiresAt  *time.Time
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	ID         int64      `json:"id"`
+	AgentID    int64      `json:"agent_id"`
+	Label      string     `json:"label"`
+	SaleRateBp int        `json:"sale_rate_bp"`
+	BaseRateBp int        `json:"base_rate_bp"`
+	Status     string     `json:"status"`
+	MaxUses    int        `json:"max_uses"`
+	UsedCount  int        `json:"used_count"`
+	ExpiresAt  *time.Time `json:"expires_at,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
 }
 
 // AgentBinding 客户到代理的归属。
 type AgentBinding struct {
-	ID              int64
-	CustomerUserID  int64
-	AgentID         int64
-	OfferID         int64
-	SaleRateBp      int
-	BaseRateBp      int
-	BoundAt         time.Time
-	EndedAt         *time.Time
-	Source          string
+	ID             int64      `json:"id"`
+	CustomerUserID int64      `json:"customer_user_id"`
+	AgentID        int64      `json:"agent_id"`
+	OfferID        int64      `json:"offer_id"`
+	SaleRateBp     int        `json:"sale_rate_bp"`
+	BaseRateBp     int        `json:"base_rate_bp"`
+	BoundAt        time.Time  `json:"bound_at"`
+	EndedAt        *time.Time `json:"ended_at,omitempty"`
+	Source         string     `json:"source"`
 }
 
 // CommissionEvent 一笔佣金计提或冲正。
 type CommissionEvent struct {
-	ID                int64
-	AgentID           int64
-	CustomerUserID    int64
-	BindingID         *int64
-	SourceKind        string // usage / reversal / adjustment
-	SourceKey         string
-	ServiceDay        time.Time
-	Currency          string
-	ListAmount        float64
-	ChargedAmount     float64
-	BaseAmount        float64
-	Commission        float64
-	SaleRateBp        int
-	BaseRateBp        int
-	Eligibility       string
-	HoldReason        string
-	PostedStatementID *int64
-	CreatedAt         time.Time
+	ID                int64     `json:"id"`
+	AgentID           int64     `json:"agent_id"`
+	CustomerUserID    int64     `json:"customer_user_id"`
+	BindingID         *int64    `json:"binding_id,omitempty"`
+	SourceKind        string    `json:"source_kind"`
+	SourceKey         string    `json:"source_key"`
+	ServiceDay        time.Time `json:"service_day"`
+	Currency          string    `json:"currency"`
+	ListAmount        float64   `json:"list_amount"`
+	ChargedAmount     float64   `json:"charged_amount"`
+	BaseAmount        float64   `json:"base_amount"`
+	Commission        float64   `json:"commission"`
+	SaleRateBp        int       `json:"sale_rate_bp"`
+	BaseRateBp        int       `json:"base_rate_bp"`
+	Eligibility       string    `json:"eligibility"`
+	HoldReason        string    `json:"hold_reason"`
+	PostedStatementID *int64    `json:"posted_statement_id,omitempty"`
+	CreatedAt         time.Time `json:"created_at"`
 }
 
 // CommissionEventInput 由计费挂钩传入。
 type CommissionEventInput struct {
-	SourceKind    string
-	SourceKey     string
+	SourceKind     string
+	SourceKey      string
 	CustomerUserID int64
-	Currency      string
-	ListAmount    float64
-	ChargedAmount float64
-	Eligibility   string
-	HoldReason    string
-	ServiceDay    time.Time
+	Currency       string
+	ListAmount     float64
+	ChargedAmount  float64
+	Eligibility    string
+	HoldReason     string
+	ServiceDay     time.Time
 }
 
 // AgentWallet 读模型。
 type AgentWallet struct {
-	AgentID   int64
-	Currency  string
-	Available float64
-	Held      float64
-	Paid      float64
-	UpdatedAt time.Time
+	AgentID   int64     `json:"agent_id"`
+	Currency  string    `json:"currency"`
+	Available float64   `json:"available"`
+	Held      float64   `json:"held"`
+	Paid      float64   `json:"paid"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // WithdrawalTicket 代表一笔客服登记的提现意向。
 type WithdrawalTicket struct {
-	ID          int64
-	Ticket      string
-	AgentID     int64
-	Currency    string
-	Amount      float64
-	State       string
-	ExternalRef string
-	PayoutMemo  string
-	CreatedBy   string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID          int64     `json:"id"`
+	Ticket      string    `json:"ticket"`
+	AgentID     int64     `json:"agent_id"`
+	Currency    string    `json:"currency"`
+	Amount      float64   `json:"amount"`
+	State       string    `json:"state"`
+	ExternalRef string    `json:"external_ref"`
+	PayoutMemo  string    `json:"payout_memo"`
+	CreatedBy   string    `json:"created_by"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 // WithdrawalEvent 状态变更审计记录。
 type WithdrawalEvent struct {
-	ID           int64
-	WithdrawalID int64
-	FromState    string
-	ToState      string
-	Actor        string
-	ActorRole    string
-	Memo         string
-	CreatedAt    time.Time
+	ID           int64     `json:"id"`
+	WithdrawalID int64     `json:"withdrawal_id"`
+	FromState    string    `json:"from_state"`
+	ToState      string    `json:"to_state"`
+	Actor        string    `json:"actor"`
+	ActorRole    string    `json:"actor_role"`
+	Memo         string    `json:"memo"`
+	CreatedAt    time.Time `json:"created_at"`
 }
 
 // AgentSignupIntent 由 ResolveInvite 产生的短期意向，注册时按 IntentKey 原子消费。
 type AgentSignupIntent struct {
-	IntentKey  string
-	OfferID    int64
-	AgentID    int64
-	SaleRateBp int
-	BaseRateBp int
-	ExpiresAt  time.Time
+	IntentKey  string    `json:"intent_key"`
+	OfferID    int64     `json:"offer_id"`
+	AgentID    int64     `json:"agent_id"`
+	SaleRateBp int       `json:"sale_rate_bp"`
+	BaseRateBp int       `json:"base_rate_bp"`
+	ExpiresAt  time.Time `json:"expires_at"`
 }
 
 // AgentCustomerSummary 代理视角的客户聚合。
 type AgentCustomerSummary struct {
-	CustomerUserID int64
-	MaskedEmail    string
-	OfferLabel     string
-	BoundAt        time.Time
-	SaleRateBp     int
-	ChargedTotal   float64
-	CommissionTotal float64
+	CustomerUserID  int64     `json:"customer_user_id"`
+	MaskedEmail     string    `json:"masked_email"`
+	OfferLabel      string    `json:"offer_label"`
+	BoundAt         time.Time `json:"bound_at"`
+	SaleRateBp      int       `json:"sale_rate_bp"`
+	ChargedTotal    float64   `json:"charged_total"`
+	CommissionTotal float64   `json:"commission_total"`
 }
 
 // AgentStatementSummary 日结汇总。
 type AgentStatementSummary struct {
-	ID              int64
-	AgentID         int64
-	ServiceDay      time.Time
-	Currency        string
-	Revision        int
-	EventCount      int
-	GrossCharged    float64
-	BaseTotal       float64
-	CommissionTotal float64
-	AdjustmentTotal float64
-	NetTotal        float64
-	Status          string
-	PostedAt        time.Time
+	ID              int64     `json:"id"`
+	AgentID         int64     `json:"agent_id"`
+	ServiceDay      time.Time `json:"service_day"`
+	Currency        string    `json:"currency"`
+	Revision        int       `json:"revision"`
+	EventCount      int       `json:"event_count"`
+	GrossCharged    float64   `json:"gross_charged"`
+	BaseTotal       float64   `json:"base_total"`
+	CommissionTotal float64   `json:"commission_total"`
+	AdjustmentTotal float64   `json:"adjustment_total"`
+	NetTotal        float64   `json:"net_total"`
+	Status          string    `json:"status"`
+	PostedAt        time.Time `json:"posted_at"`
 }
 
 // Errors

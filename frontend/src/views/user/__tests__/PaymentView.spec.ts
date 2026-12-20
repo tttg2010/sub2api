@@ -4,6 +4,7 @@ import PaymentView from '../PaymentView.vue'
 import { PAYMENT_RECOVERY_STORAGE_KEY } from '@/components/payment/paymentFlow'
 import { formatPaymentAmount } from '@/components/payment/currency'
 import AmountInput from '@/components/payment/AmountInput.vue'
+import GateUSDTPanel from '@/components/payment/GateUSDTPanel.vue'
 import SubscriptionPlanCard from '@/components/payment/SubscriptionPlanCard.vue'
 import en from '@/i18n/locales/en'
 import zh from '@/i18n/locales/zh'
@@ -295,6 +296,29 @@ async function mountSubscriptionPlanList(planCount: number) {
   await flushPromises()
   return wrapper
 }
+
+describe('PaymentView dedicated USDT recharge', () => {
+  it.each([
+    { enabled: true, ordinary: true, deepLink: true, visible: true },
+    { enabled: true, ordinary: false, deepLink: false, visible: true },
+    { enabled: false, ordinary: true, deepLink: true, visible: false },
+  ])('honors availability without invoking a gateway: %o', async ({ enabled, ordinary, deepLink, visible }) => {
+    routeState.query = deepLink ? { tab: 'gate-usdt' } : {}
+    window.localStorage.clear()
+    createOrder.mockReset()
+    getCheckoutInfo.mockResolvedValue(checkoutInfoFixture({
+      gate_usdt_enabled: enabled, gate_usdt_min: 2, gate_usdt_max: 100,
+      methods: ordinary ? checkoutInfoFixture().data.methods : {}, help_text: 'Fiat only',
+    }))
+    const wrapper = shallowMount(PaymentView, { global: { stubs: { AppLayout: { template: '<div><slot /></div>' }, Teleport: true } } })
+    await flushPromises()
+    expect(wrapper.findComponent(GateUSDTPanel).exists()).toBe(visible)
+    expect(wrapper.text().includes('Fiat only')).toBe(!visible)
+    expect(createOrder).not.toHaveBeenCalled()
+    wrapper.unmount()
+    routeState.query = {}
+  })
+})
 
 describe('PaymentView help text', () => {
   beforeEach(() => {
