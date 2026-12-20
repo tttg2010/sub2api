@@ -181,6 +181,7 @@ export default {
     channels: 'Channels',
     availableChannels: 'Available Channels',
     modelPlaza: 'Model Plaza',
+    customerSupport: 'Support',
     subscriptions: 'Subscriptions',
     accounts: 'Accounts',
     plugins: 'Plugins',
@@ -195,7 +196,6 @@ export default {
     collapse: 'Collapse',
     expand: 'Expand',
     logout: 'Logout',
-    github: 'GitHub',
     mySubscriptions: 'My Subscriptions',
     buySubscription: 'Recharge / Subscription',
     recharge: 'Recharge',
@@ -458,6 +458,37 @@ export default {
     verifyFailed: 'Verification failed, please try again',
     notEnabled: 'This operation requires two-factor authentication. Please enable TOTP in your profile first.',
     adminApiKeyForbidden: 'Admin API keys cannot perform this operation. Use a two-factor verified admin session.'
+  },
+
+  // Customer Support (header popover with 4 WeChat QR codes)
+  customerSupport: {
+    title: 'Contact us on WeChat',
+    subtitle: 'Scan the QR for 1-on-1 support by role',
+    hours: 'Online now · Mon–Sun 9:00 – 21:00',
+    docsLink: 'Open docs',
+    mockPending: 'QR coming soon',
+    roles: {
+      tech: {
+        name: 'Tech Support',
+        desc: 'Integration / errors / API',
+        chip: '24/7'
+      },
+      service: {
+        name: 'Customer Service',
+        desc: 'General questions',
+        chip: 'Live'
+      },
+      preSales: {
+        name: 'Pre-Sales',
+        desc: 'Plans / quotes / partnership',
+        chip: 'Sales'
+      },
+      afterSales: {
+        name: 'After-Sales',
+        desc: 'Refunds / invoices / disputes',
+        chip: 'Priority'
+      }
+    }
   },
 
   // Dashboard

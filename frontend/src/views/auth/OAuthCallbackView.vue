@@ -68,10 +68,22 @@
           <p v-if="registrationError" class="text-sm text-red-600 dark:text-red-400">
             {{ registrationError }}
           </p>
+          <LoginAgreementPrompt
+            v-if="loginAgreementEnabled"
+            :accepted="agreementAccepted"
+            :documents="loginAgreementDocuments"
+            :mode="loginAgreementMode"
+            :updated-at="loginAgreementUpdatedAt"
+            :visible="showAgreementModal"
+            :error="agreementError"
+            @accept="acceptLoginAgreement"
+            @reject="rejectLoginAgreement"
+            @open="showAgreementModal = true"
+          />
           <button
             class="btn btn-primary w-full"
             type="button"
-            :disabled="isSubmitting || !canSubmitRegistration"
+            :disabled="isSubmitting || !canSubmitRegistration || agreementGateActive"
             @click="handleSubmitRegistration"
           >
             {{ isSubmitting ? t('common.processing') : t('auth.oidc.completeRegistration') }}
@@ -153,8 +165,11 @@ import { useClipboard } from '@/composables/useClipboard'
 import { useAppStore, useAuthStore } from '@/stores'
 import { apiClient } from '@/api/client'
 import { buildApiUrl } from '@/api/url'
+import LoginAgreementPrompt from '@/components/auth/LoginAgreementPrompt.vue'
+import type { LoginAgreementDocument } from '@/types'
 import {
   exchangePendingOAuthCompletion,
+  getPublicSettings,
   persistOAuthTokenContext,
   type OAuthTokenResponse
 } from '@/api/auth'
@@ -183,6 +198,18 @@ const pendingProvider = ref<'github' | 'google'>('github')
 const redirectTo = ref('/dashboard')
 const invalidCallback = ref(false)
 const EMAIL_OAUTH_PENDING_PROVIDER_KEY = 'email_oauth_pending_provider'
+
+// 注册协议：与 RegisterView 保持一致，每次进入完成注册页都必须重新勾选同意。
+const loginAgreementEnabled = ref(false)
+const loginAgreementMode = ref<'modal' | 'checkbox' | string>('checkbox')
+const loginAgreementUpdatedAt = ref('')
+const loginAgreementRevision = ref('')
+const loginAgreementDocuments = ref<LoginAgreementDocument[]>([])
+const agreementAccepted = ref(false)
+const agreementAcceptedAt = ref('')
+const agreementError = ref('')
+const showAgreementModal = ref(false)
+const agreementGateActive = computed(() => loginAgreementEnabled.value && !agreementAccepted.value)
 
 type EmailOAuthPendingCompletion = Partial<OAuthTokenResponse> & {
   error?: string
@@ -286,6 +313,43 @@ function hasOAuthTokenResponse(value: Partial<OAuthTokenResponse>): value is OAu
   return typeof value.access_token === 'string' && value.access_token.trim() !== ''
 }
 
+async function loadLoginAgreementSettings(): Promise<void> {
+  try {
+    const settings = await getPublicSettings()
+    const documents = Array.isArray(settings.login_agreement_documents)
+      ? settings.login_agreement_documents.filter((doc) => doc.title?.trim())
+      : []
+    loginAgreementDocuments.value = documents
+    loginAgreementEnabled.value = settings.login_agreement_enabled === true && documents.length > 0
+    loginAgreementMode.value = settings.login_agreement_mode === 'checkbox' ? 'checkbox' : 'modal'
+    loginAgreementUpdatedAt.value = settings.login_agreement_updated_at || ''
+    loginAgreementRevision.value = settings.login_agreement_revision || ''
+    agreementAccepted.value = !loginAgreementEnabled.value
+    agreementAcceptedAt.value = ''
+    agreementError.value = ''
+    showAgreementModal.value = agreementGateActive.value && loginAgreementMode.value !== 'checkbox'
+  } catch {
+    // 设置加载失败时按“需要同意但无法确认”处理，阻止提交，避免绕过协议。
+    loginAgreementEnabled.value = true
+    agreementAccepted.value = false
+    agreementError.value = t('legal.loginAgreementPrompt.settingsLoadFailed')
+  }
+}
+
+function acceptLoginAgreement(): void {
+  agreementAcceptedAt.value = new Date().toISOString()
+  agreementAccepted.value = true
+  agreementError.value = ''
+  showAgreementModal.value = false
+}
+
+function rejectLoginAgreement(): void {
+  agreementAccepted.value = false
+  agreementAcceptedAt.value = ''
+  agreementError.value = t('legal.loginAgreementPrompt.registerRequiredWarning')
+  showAgreementModal.value = false
+}
+
 async function resumePendingEmailOAuth() {
   isProcessing.value = true
   try {
@@ -305,6 +369,7 @@ async function resumePendingEmailOAuth() {
     if (completion.error === 'invitation_required' || completion.error === 'registration_completion_required') {
       invitationRequired.value = completion.error === 'invitation_required' || completion.invitation_required === true
       registrationEmail.value = String(completion.resolved_email || completion.email || '').trim()
+      await loadLoginAgreementSettings()
       needsRegistrationCompletion.value = true
       isProcessing.value = false
       return
@@ -339,15 +404,32 @@ async function handleSubmitRegistration() {
   }
   const code = invitationCode.value.trim()
   if (invitationRequired.value && !code) return
+  if (agreementGateActive.value) {
+    agreementError.value = t('legal.loginAgreementPrompt.registerRequiredWarning')
+    if (loginAgreementMode.value !== 'checkbox') showAgreementModal.value = true
+    return
+  }
 
   isSubmitting.value = true
   try {
-    const payload: { password: string; invitation_code?: string; aff_code?: string } = {
+    const payload: {
+      password: string
+      invitation_code?: string
+      aff_code?: string
+      agreement_accepted?: boolean
+      agreement_revision?: string
+      agreement_accepted_at?: string
+    } = {
       password: password.value,
       ...oauthAffiliatePayload(loadOAuthAffiliateCode())
     }
     if (invitationRequired.value) {
       payload.invitation_code = code
+    }
+    if (loginAgreementEnabled.value) {
+      payload.agreement_accepted = agreementAccepted.value
+      payload.agreement_revision = loginAgreementRevision.value || undefined
+      payload.agreement_accepted_at = agreementAcceptedAt.value || undefined
     }
     const { data } = await apiClient.post<OAuthTokenResponse>(
       `/auth/oauth/${pendingProvider.value}/complete-registration`,
