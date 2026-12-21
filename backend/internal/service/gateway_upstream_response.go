@@ -417,6 +417,9 @@ func (s *GatewayService) handleErrorResponse(ctx context.Context, resp *http.Res
 	safeguardHit := MarkClaudeSafeguardError(c, claudeAccountPlatform(account), resp.StatusCode, body, nil)
 
 	// 处理上游错误，标记账号状态（请求级 Safeguard 拦截不冷却/禁用账号，避免自定义规则误伤）
+	if resp.StatusCode == http.StatusPaymentRequired && !s.allowAnthropicFailure(c, account, resp.StatusCode, resp.Header) {
+		return nil, clientMessages.circuitError(c)
+	}
 	shouldDisable := false
 	if !safeguardHit && s.rateLimitService != nil {
 		if len(requestedModel) > 0 {
