@@ -339,6 +339,13 @@ func (s *FailoverState) HandleFailoverError(
 	// 加入失败列表
 	s.FailedAccountIDs[accountID] = struct{}{}
 
+	// V2: one failing Anthropic request may use the initial account and at
+	// most two replacements. Respect a stricter configured budget. This also
+	// bounds alternating failures (e.g. 429 → 503 → 403).
+	if platform == service.PlatformAnthropic && s.MaxSwitches > 2 {
+		s.MaxSwitches = 2
+	}
+
 	// 检查是否耗尽
 	if s.SwitchCount >= s.MaxSwitches {
 		return FailoverExhausted
