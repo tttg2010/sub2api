@@ -1002,6 +1002,7 @@ var ProviderSet = wire.NewSet(
 	NewContentModerationService,
 	NewAffiliateService,
 	ProvideAgentCommissionService, // V1.2 代理佣金
+	ProvideAgentCommissionRunner,  // V1.2 代理佣金 T+1 结算 runner
 	ProvidePaymentConfigService,
 	ProvidePaymentService,
 	ProvidePaymentOrderExpiryService,
