@@ -112,6 +112,15 @@ export const useAuthStore = defineStore('auth', () => {
     return user.value?.role === 'admin'
   })
 
+  // Customer-support staff: a dedicated 'support' role OR any admin.
+  const isSupportStaff = computed(() => {
+    const r = user.value?.role
+    return r === 'support' || r === 'admin'
+  })
+
+  // Reserved for finer-grained support permissions later.
+  const canAccessSupport = computed(() => isSupportStaff.value)
+
   const isSimpleMode = computed(() => runMode.value === 'simple')
   const hasPendingAuthSession = computed(() => pendingAuthSession.value !== null)
 
@@ -539,6 +548,8 @@ export const useAuthStore = defineStore('auth', () => {
     // Computed
     isAuthenticated,
     isAdmin,
+    isSupportStaff,
+    canAccessSupport,
     isSimpleMode,
     hasPendingAuthSession,
 

@@ -6,6 +6,7 @@ import NavigationProgress from '@/components/common/NavigationProgress.vue'
 import AdminComplianceDialog from '@/components/admin/AdminComplianceDialog.vue'
 import { resolveRouteDocumentTitle } from '@/router/title'
 import AnnouncementPopup from '@/components/common/AnnouncementPopup.vue'
+import SupportBubble from '@/components/support/SupportBubble.vue'
 import { useAppStore, useAuthStore, useSubscriptionStore, useAnnouncementStore, useAdminComplianceStore, useAdminSettingsStore } from '@/stores'
 import { getSetupStatus } from '@/api/setup'
 import { updateFavicon } from '@/utils/branding'
@@ -20,6 +21,19 @@ const subscriptionStore = useSubscriptionStore()
 const announcementStore = useAnnouncementStore()
 const adminComplianceStore = useAdminComplianceStore()
 const adminSettingsStore = useAdminSettingsStore()
+
+// Hide the floating support widget on auth / landing-only routes.
+const SUPPORT_HIDDEN_PATHS = new Set<string>([
+  '/login',
+  '/register',
+  '/forgot-password',
+])
+const showSupportWidget = computed(() => {
+  const p = route.path
+  if (SUPPORT_HIDDEN_PATHS.has(p)) return false
+  // Also hide on any route that explicitly opts out via meta.hideSupport
+  return !(route.meta && (route.meta as Record<string, unknown>).hideSupport === true)
+})
 
 function updateDocumentTitle() {
   const customMenuItems = [
@@ -167,4 +181,5 @@ onMounted(async () => {
   <Toast />
   <AnnouncementPopup />
   <AdminComplianceDialog />
+  <SupportBubble v-if="showSupportWidget" />
 </template>
