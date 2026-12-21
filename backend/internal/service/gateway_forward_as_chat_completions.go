@@ -45,6 +45,9 @@ func (s *GatewayService) ForwardAsChatCompletions(
 	}
 	originalModel := ccReq.Model
 	clientStream := ccReq.Stream
+	if err := s.admitAnthropic(c, account, originalModel, body, clientChat); err != nil {
+		return nil, err
+	}
 
 	// 2. Convert CC → Responses → Anthropic (chained conversion)
 	responsesReq, err := chatCompletionsToResponses(s.cfg, &ccReq)
@@ -176,6 +179,9 @@ func (s *GatewayService) ForwardAsChatCompletions(
 	if resp.StatusCode >= 400 {
 		respBody, _ := s.readUpstreamErrorBody(resp)
 		_ = resp.Body.Close()
+		if err := s.checkAnthropicFailure(ctx, c, account, resp, respBody, clientChat); err != nil {
+			return nil, err
+		}
 		resp.Body = io.NopCloser(bytes.NewReader(respBody))
 
 		upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(respBody))
@@ -248,6 +254,12 @@ func (s *GatewayService) ForwardAsChatCompletions(
 		var sseErr *sseStreamErrorEventError
 		switch {
 		case errors.As(handleErr, &sseErr):
+			if isAnthropicLongContextError(account, http.StatusTooManyRequests, []byte(sseErr.RawData)) {
+				if c.Writer.Size() != writerSizeBeforeStream {
+					return nil, errLongContextCredits // terminal frame already written
+				}
+				return nil, clientChat.reject(c, http.StatusBadRequest, "invalid_request_error", errLongContextCredits)
+			}
 			return nil, s.sseStreamErrorEventFailover(ctx, c, account, resp, sseErr.RawData, mappedModel, c.Writer.Size() != writerSizeBeforeStream)
 		case errors.Is(handleErr, errAnthropicNativeStreamIdle) && s.rateLimitService != nil:
 			s.rateLimitService.HandleStreamTimeout(ctx, account, originalModel)
@@ -256,6 +268,9 @@ func (s *GatewayService) ForwardAsChatCompletions(
 		result, handleErr = s.handleCCBufferedFromAnthropic(resp, c, originalModel, mappedModel, reasoningEffort, startTime)
 	}
 
+	if handleErr == nil && result != nil {
+		s.anthropicSucceeded(c)
+	}
 	return result, handleErr
 }
 
@@ -378,6 +393,9 @@ func (s *GatewayService) handleCCBufferedFromAnthropic(
 	streamStatus.readErr = scanner.Err()
 	if failure := streamStatus.failure(); failure != nil {
 		_ = resp.Body.Close()
+		if !usage.hasObservedTokens() && isLongContextCreditPayload([]byte(streamStatus.upstreamErrPayload)) {
+			return nil, clientChat.reject(c, http.StatusBadRequest, "invalid_request_error", errLongContextCredits)
+		}
 		writeGatewayCCError(c, http.StatusBadGateway, "server_error", failure.message)
 		return &ForwardResult{
 			UpstreamResponseModel:         observer.Model(),

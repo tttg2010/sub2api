@@ -415,6 +415,9 @@ func (s *GatewayService) handleErrorResponse(ctx context.Context, resp *http.Res
 	})
 
 	// 处理上游错误，标记账号状态
+	if resp.StatusCode == http.StatusPaymentRequired && !s.allowAnthropicFailure(c, account, resp.StatusCode, resp.Header) {
+		return nil, clientMessages.circuitError(c)
+	}
 	shouldDisable := false
 	if s.rateLimitService != nil {
 		if len(requestedModel) > 0 {

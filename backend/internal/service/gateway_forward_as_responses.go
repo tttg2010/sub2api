@@ -61,6 +61,9 @@ func (s *GatewayService) ForwardAsResponses(
 	}
 	originalModel := responsesReq.Model
 	clientStream := responsesReq.Stream
+	if err := s.admitAnthropic(c, account, originalModel, body, clientResponses); err != nil {
+		return nil, err
+	}
 
 	// 3. Convert Responses → Anthropic
 	// Resolve the final upstream model before model-specific conversion.
@@ -177,6 +180,9 @@ func (s *GatewayService) ForwardAsResponses(
 	if resp.StatusCode >= 400 {
 		respBody, _ := s.readUpstreamErrorBody(resp)
 		_ = resp.Body.Close()
+		if err := s.checkAnthropicFailure(ctx, c, account, resp, respBody, clientResponses); err != nil {
+			return nil, err
+		}
 		resp.Body = io.NopCloser(bytes.NewReader(respBody))
 
 		upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(respBody))
@@ -247,6 +253,12 @@ func (s *GatewayService) ForwardAsResponses(
 		var sseErr *sseStreamErrorEventError
 		switch {
 		case errors.As(handleErr, &sseErr):
+			if isAnthropicLongContextError(account, http.StatusTooManyRequests, []byte(sseErr.RawData)) {
+				if c.Writer.Size() != writerSizeBeforeStream {
+					return nil, errLongContextCredits // terminal frame already written
+				}
+				return nil, clientResponses.reject(c, http.StatusBadRequest, "invalid_request_error", errLongContextCredits)
+			}
 			return nil, s.sseStreamErrorEventFailover(ctx, c, account, resp, sseErr.RawData, mappedModel, c.Writer.Size() != writerSizeBeforeStream)
 		case errors.Is(handleErr, errAnthropicNativeStreamIdle) && s.rateLimitService != nil:
 			s.rateLimitService.HandleStreamTimeout(ctx, account, originalModel)
@@ -255,6 +267,9 @@ func (s *GatewayService) ForwardAsResponses(
 		result, handleErr = s.handleResponsesBufferedStreamingResponse(resp, c, originalModel, mappedModel, reasoningEffort, startTime, clientToolMapping)
 	}
 
+	if handleErr == nil && result != nil {
+		s.anthropicSucceeded(c)
+	}
 	return result, handleErr
 }
 
@@ -583,6 +598,9 @@ func (s *GatewayService) handleResponsesBufferedStreamingResponse(
 	streamStatus.readErr = scanner.Err()
 	if failure := streamStatus.failure(); failure != nil {
 		_ = resp.Body.Close()
+		if !usage.hasObservedTokens() && isLongContextCreditPayload([]byte(streamStatus.upstreamErrPayload)) {
+			return nil, clientResponses.reject(c, http.StatusBadRequest, "invalid_request_error", errLongContextCredits)
+		}
 		writeResponsesError(c, http.StatusBadGateway, "server_error", failure.message)
 		return &ForwardResult{
 			UpstreamResponseModel:         observer.Model(),

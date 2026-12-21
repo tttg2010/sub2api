@@ -138,6 +138,9 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 	if err := rejectGeminiAccountOnAnthropicChain(account); err != nil {
 		return nil, err
 	}
+	if err := s.admitAnthropic(c, account, parsed.Model, parsed.Body.Bytes(), clientMessages); err != nil {
+		return nil, err
+	}
 	// API-key mappings and OAuth native IDs are resolved before mimicry.
 	validationModel := parsed.Model
 	if account != nil {
@@ -159,6 +162,9 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 	// service_tier. Attach it at this shared boundary so passthrough, OAuth and
 	// partial-stream results all use the same billing and usage-log path.
 	defer func() {
+		if err == nil && result != nil {
+			s.anthropicSucceeded(c)
+		}
 		if result != nil {
 			if tier := anthropicSpeedServiceTier(account, parsed.Speed, anthropicSpeedModel(parsed, result)); tier != nil {
 				result.ServiceTier = tier
@@ -690,6 +696,9 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 
 				respBody, _ := s.readUpstreamErrorBody(resp)
 				_ = resp.Body.Close()
+				if err := s.checkAnthropicFailure(ctx, c, account, resp, respBody, clientMessages); err != nil {
+					return nil, err
+				}
 				appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 					ProxyID:            opsUpstreamProxyID(account),
 					ProxyName:          opsUpstreamProxyName(account),
@@ -739,6 +748,9 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 		if s.shouldFailoverUpstreamError(resp.StatusCode) {
 			respBody, _ := s.readUpstreamErrorBody(resp)
 			_ = resp.Body.Close()
+			if err := s.checkAnthropicFailure(ctx, c, account, resp, respBody, clientMessages); err != nil {
+				return nil, err
+			}
 			resp.Body = io.NopCloser(bytes.NewReader(respBody))
 
 			// 调试日志：打印重试耗尽后的错误响应
@@ -776,6 +788,9 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 	if resp.StatusCode >= 400 && s.shouldFailoverUpstreamError(resp.StatusCode) {
 		respBody, _ := s.readUpstreamErrorBody(resp)
 		_ = resp.Body.Close()
+		if err := s.checkAnthropicFailure(ctx, c, account, resp, respBody, clientMessages); err != nil {
+			return nil, err
+		}
 		resp.Body = io.NopCloser(bytes.NewReader(respBody))
 
 		// 调试日志：打印上游错误响应
@@ -817,6 +832,9 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 			resp.Body = io.NopCloser(bytes.NewReader(respBody))
 
 			if s.shouldFailoverOn400(respBody) {
+				if !s.allowAnthropicFailure(c, account, resp.StatusCode, resp.Header) {
+					return nil, clientMessages.circuitError(c)
+				}
 				upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(respBody))
 				upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 				upstreamDetail := ""
@@ -879,6 +897,9 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 		if err != nil {
 			var sseErr *sseStreamErrorEventError
 			if errors.As(err, &sseErr) {
+				if isAnthropicLongContextError(account, http.StatusTooManyRequests, []byte(sseErr.RawData)) {
+					return nil, clientMessages.reject(c, http.StatusBadRequest, "invalid_request_error", errLongContextCredits)
+				}
 				return nil, s.sseStreamErrorEventFailover(ctx, c, account, resp, sseErr.RawData, reqModel, c.Writer.Size() != writerSizeBeforeStream)
 			}
 			// 流中断（缺失 terminal 事件、读错误、数据间隔超时等）时保留已观测到的
@@ -1095,6 +1116,11 @@ func (s *GatewayService) sseStreamErrorEventFailover(ctx context.Context, c *gin
 	semanticStatus := http.StatusForbidden
 	if !outputStarted && gjson.GetBytes(body, "error.type").String() == "overloaded_error" {
 		semanticStatus = 529
+	}
+	if !outputStarted && !s.allowAnthropicFailure(c, account, semanticStatus, resp.Header) {
+		return &UpstreamFailoverError{StatusCode: semanticStatus, NextAccountAction: NextAccountStop, Scope: GatewayFailureScopeProvider}
+	}
+	if semanticStatus == 529 {
 		syntheticResp := &http.Response{
 			StatusCode: semanticStatus,
 			Header:     resp.Header.Clone(),

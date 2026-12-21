@@ -62,6 +62,10 @@ func (s *GatewayService) handleUpstreamTransportError(ctx context.Context, c *gi
 	// Transport attempt left local validation; count Ollama Cloud activity.
 	scheduleOllamaCloudUsageActivity(s.deferredService, account)
 
+	if !s.allowAnthropicFailure(c, account, http.StatusBadGateway, nil) {
+		return &UpstreamFailoverError{StatusCode: http.StatusBadGateway, ResponseBody: gatewayTransportFailoverBody,
+			Scope: GatewayFailureScopeProvider, NextAccountAction: NextAccountStop, RequestScopedTransient: true}
+	}
 	if classifyUpstreamTransportError(err) != upstreamTransportTransient {
 		s.tempUnscheduleTransportError(ctx, account, safeErr)
 	}
