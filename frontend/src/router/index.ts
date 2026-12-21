@@ -583,6 +583,48 @@ const routes: RouteRecordRaw[] = [
       descriptionKey: 'admin.announcements.description'
     }
   },
+  // ==================== Support Workbench ====================
+  {
+    path: '/admin/support',
+    redirect: '/admin/support/feedback'
+  },
+  {
+    path: '/admin/support/feedback',
+    name: 'AdminSupportFeedback',
+    component: () => import('@/views/admin/SupportFeedbackView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresSupportStaff: true,
+      title: 'Support · Feedback',
+      titleKey: 'admin.support.feedback.title',
+      descriptionKey: 'admin.support.feedback.description',
+      hideSupport: true
+    }
+  },
+  {
+    path: '/admin/support/feedback/:id',
+    name: 'AdminSupportFeedbackDetail',
+    component: () => import('@/views/admin/SupportFeedbackDetailView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresSupportStaff: true,
+      title: 'Support · Feedback Detail',
+      titleKey: 'admin.support.feedback.detailTitle',
+      hideSupport: true
+    }
+  },
+  {
+    path: '/admin/support/chat',
+    name: 'AdminSupportChat',
+    component: () => import('@/views/admin/SupportChatView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresSupportStaff: true,
+      title: 'Support · Live Chat',
+      titleKey: 'admin.support.chat.title',
+      hideSupport: true
+    }
+  },
   {
     path: '/admin/proxies',
     name: 'AdminProxies',
@@ -859,6 +901,8 @@ router.beforeEach(async (to, _from, next) => {
   // Check if route requires authentication
   const requiresAuth = to.meta.requiresAuth !== false // Default to true
   const requiresAdmin = to.meta.requiresAdmin === true
+  // Support-staff routes: accessible to admin OR dedicated 'support' role.
+  const requiresSupportStaff = to.meta.requiresSupportStaff === true
 
   if (to.path === '/setup') {
     try {
@@ -942,6 +986,12 @@ router.beforeEach(async (to, _from, next) => {
   // Check admin requirement
   if (requiresAdmin && !authStore.isAdmin) {
     // User is authenticated but not admin, redirect to user dashboard
+    next('/dashboard')
+    return
+  }
+
+  // Support-staff requirement (admin OR 'support' role)
+  if (requiresSupportStaff && !authStore.isSupportStaff) {
     next('/dashboard')
     return
   }
