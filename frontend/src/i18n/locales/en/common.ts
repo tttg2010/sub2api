@@ -166,6 +166,9 @@ export default {
   nav: {
     dashboard: 'Dashboard',
     announcements: 'Announcements',
+    supportWorkbench: 'Online Support',
+    supportFeedback: 'Feedback',
+    supportChat: 'Live Chat',
     apiKeys: 'API Keys',
     batchImage: 'Batch Images',
     usage: 'Usage',
