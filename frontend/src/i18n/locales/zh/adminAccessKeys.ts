@@ -246,6 +246,10 @@ export default {
       "label": "创建、修改和删除支付套餐",
       "category": "财务"
     },
+    "payment_dgate_uusdt_dread": {
+      "label": "读取 Gate USDT 直收订单",
+      "category": "财务"
+    },
     "subscriptions_dread": {
       "label": "读取全站订阅记录",
       "category": "订阅"

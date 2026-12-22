@@ -246,6 +246,10 @@ export default {
       "label": "Create, edit, and delete payment plans",
       "category": "Finance"
     },
+    "payment_dgate_uusdt_dread": {
+      "label": "Read Gate USDT direct-receive orders",
+      "category": "Finance"
+    },
     "subscriptions_dread": {
       "label": "Read all subscription records",
       "category": "Subscriptions"

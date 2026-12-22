@@ -16,7 +16,7 @@ export default {
       contentPlaceholder: '请描述现象、复现步骤…',
       metaNote: '自动附带：当前 URL、浏览器、设备信息',
       emailLabel: '联系邮箱',
-      emailPlaceholder: 'you@example.com',
+      emailPlaceholder: "you{'@'}example.com",
       attachLabel: '截图附件（可选）',
       attachHint: '或粘贴 / 拖拽',
       submit: '提交反馈',

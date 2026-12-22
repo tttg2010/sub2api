@@ -16,7 +16,7 @@ export default {
       contentPlaceholder: 'Describe behavior, steps to reproduce…',
       metaNote: 'Auto-attached: current URL, browser, device info',
       emailLabel: 'Contact email',
-      emailPlaceholder: 'you@example.com',
+      emailPlaceholder: "you{'@'}example.com",
       attachLabel: 'Screenshots (optional)',
       attachHint: 'or paste / drag',
       submit: 'Submit feedback',
