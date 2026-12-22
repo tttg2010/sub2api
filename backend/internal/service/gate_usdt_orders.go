@@ -18,6 +18,7 @@ type GateUSDTOrder struct {
 	Amount       int64      `json:"amount"` // frozen USD credit, never includes the matching tail
 	PayAmount    string     `json:"pay_amount"`
 	PaidAmount   string     `json:"paid_amount,omitempty"`
+	Credited     string     `json:"credited_amount,omitempty"` // USD actually added; differs from Amount after manual settlement
 	Network      string     `json:"network"`
 	Address      string     `json:"address,omitempty"`
 	Status       string     `json:"status"`
@@ -29,28 +30,40 @@ type GateUSDTOrder struct {
 	ReviewTxID   string     `json:"review_tx_id,omitempty"`
 }
 
+// Manual settlements are stored apart from the order row.
+const (
+	gateSettlementSQL = ` FROM gate_usdt_settlements m WHERE m.trade_no=gate_usdt_orders.trade_no)`
+	gateSettledSQL    = `EXISTS(SELECT 1` + gateSettlementSQL
+)
+
 // Expiration is a presentation state. Matching uses the actual deposit time,
 // so a delayed scanner can still recover an on-time transfer.
 const gateOrderStatusSQL = `CASE
-	WHEN completed_at IS NOT NULL THEN 'COMPLETED'
+	WHEN completed_at IS NOT NULL OR ` + gateSettledSQL + ` THEN 'COMPLETED'
 	WHEN review_tx_id IS NOT NULL THEN 'REVIEW'
 	WHEN expires_at <= now() THEN 'EXPIRED'
 	ELSE 'PENDING' END`
 
-const gateOrderFields = `trade_no, user_id, credit_usd, pay_micros, paid_micros, address, ` + gateOrderStatusSQL + `,
-	created_at, expires_at, paid_at, coalesce(tx_id,''), coalesce(review_reason,''), coalesce(review_tx_id,'')`
+const gateOrderFields = `trade_no, user_id, credit_usd, pay_micros, coalesce(paid_micros,(SELECT m.paid_micros` + gateSettlementSQL + `), address, ` + gateOrderStatusSQL + `,
+	created_at, expires_at, coalesce(paid_at,(SELECT m.paid_at` + gateSettlementSQL + `), coalesce(tx_id,(SELECT m.tx_id` + gateSettlementSQL + `,''),
+	coalesce(review_reason,''), coalesce(review_tx_id,''), (SELECT m.credited_micros` + gateSettlementSQL
 
 func scanGateOrder(row interface{ Scan(...any) error }, admin bool, showAddress bool) (*GateUSDTOrder, error) {
 	o := GateUSDTOrder{Network: "TRON/TRC20"}
 	var pay int64
-	var paid sql.NullInt64
+	var paid, settled sql.NullInt64
 	if err := row.Scan(&o.TradeNo, &o.UserID, &o.Amount, &pay, &paid, &o.Address, &o.Status,
-		&o.CreatedAt, &o.ExpiresAt, &o.PaidAt, &o.TxID, &o.ReviewReason, &o.ReviewTxID); err != nil {
+		&o.CreatedAt, &o.ExpiresAt, &o.PaidAt, &o.TxID, &o.ReviewReason, &o.ReviewTxID, &settled); err != nil {
 		return nil, err
 	}
 	o.PayAmount = gateAmount(pay)
 	if paid.Valid {
 		o.PaidAmount = gateAmount(paid.Int64)
+	}
+	if settled.Valid {
+		o.Credited = gateAmount(settled.Int64)
+	} else if o.Status == OrderStatusCompleted {
+		o.Credited = gateAmount(o.Amount * gateMicros)
 	}
 	if !admin {
 		o.UserID, o.ReviewReason, o.ReviewTxID = 0, "", ""
@@ -158,13 +171,9 @@ func (s *PaymentService) CreateGateUSDTOrder(ctx context.Context, userID, amount
 		return nil, infraerrors.BadRequest("INVALID_AMOUNT", "amount out of range")
 	}
 	g := s.gateUSDT
-	// Check the actual Gate account, not a default address or an address from
-	// the browser. Never hold a user row lock while performing network I/O.
-	if !g.scanHealthy(ctx) || g.wallet.CheckDepositsEnabled(ctx) != nil {
-		return nil, gateUnavailable()
-	}
-	address, err := g.wallet.Address(ctx)
-	if err != nil || address != g.address {
+	// Only quote while transfers can actually be observed. Never hold a user
+	// row lock while performing network I/O.
+	if !g.scanHealthy(ctx) || g.wallet.Healthy(ctx) != nil {
 		return nil, gateUnavailable()
 	}
 	return g.create(ctx, userID, amount, cfg.DailyLimit)
@@ -187,7 +196,7 @@ func (g *gateUSDTRuntime) create(ctx context.Context, userID, amount int64, dail
 	// This lookup and the limits below are serialized by the user row. A
 	// retry after losing the create response must not get a different quote.
 	old, err := scanGateOrder(tx.QueryRowContext(ctx, `SELECT `+gateOrderFields+` FROM gate_usdt_orders
-		WHERE user_id=$1 AND completed_at IS NULL AND review_tx_id IS NULL AND expires_at>now() LIMIT 1`, userID), false, true)
+		WHERE user_id=$1 AND completed_at IS NULL AND NOT `+gateSettledSQL+` AND review_tx_id IS NULL AND expires_at>now() LIMIT 1`, userID), false, true)
 	if err == nil {
 		if old.Amount == amount && old.Address == g.address {
 			return old, nil

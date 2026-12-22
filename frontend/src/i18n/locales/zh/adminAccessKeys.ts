@@ -247,7 +247,7 @@ export default {
       "category": "财务"
     },
     "payment_dgate_uusdt_dread": {
-      "label": "读取 Gate USDT 直收订单",
+      "label": "读取 USDT 直收订单",
       "category": "财务"
     },
     "subscriptions_dread": {

@@ -139,7 +139,7 @@ docs/*
 !docs/mcp.md
 !docs/PAYMENT.md
 !docs/PAYMENT_CN.md
-!docs/GATE_USDT_CN.md
+!docs/USDT_TRC20_CN.md
 !docs/ADMIN_PAYMENT_INTEGRATION_API.md
 !docs/ASYNC_IMAGE_TASKS.md
 !docs/OPENAI_IMAGES_CODEX.md

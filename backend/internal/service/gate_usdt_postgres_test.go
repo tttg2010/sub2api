@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wei-Shaw/sub2api/internal/payment/gatewallet"
+	"github.com/Wei-Shaw/sub2api/internal/payment/tronwallet"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/migrations"
 	_ "github.com/lib/pq"
@@ -44,7 +44,7 @@ func gatePostgres(t *testing.T) *sql.DB {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 	require.NoError(t, db.Ping())
-	for _, migration := range []string{"001_init.sql", "004_add_redeem_code_notes.sql", "093_payment_audit_logs.sql", "102_add_balance_notify_threshold_type.sql", "255_gate_usdt.sql", "255_gate_usdt.sql"} {
+	for _, migration := range []string{"001_init.sql", "004_add_redeem_code_notes.sql", "093_payment_audit_logs.sql", "102_add_balance_notify_threshold_type.sql", "255_gate_usdt.sql", "255_gate_usdt.sql", "257_usdt_manual_settlement.sql", "257_usdt_manual_settlement.sql"} {
 		body, err := migrations.FS.ReadFile(migration)
 		require.NoError(t, err)
 		_, err = db.Exec(string(body))
@@ -71,7 +71,7 @@ func TestGateUSDTPostgres(t *testing.T) {
 	settings := &paymentConfigSettingRepoStub{values: map[string]string{
 		SettingPaymentEnabled: "true", SettingBalanceRechargeMult: "6.7", SettingRechargeFeeRate: "4", SettingRechargeBonusTiers: `[{"min_amount":1,"bonus_percent":100}]`,
 	}}
-	w := &gateTestWallet{address: gateTestAddress}
+	w := &gateTestWallet{}
 	g := &gateUSDTRuntime{db: db, wallet: w, address: gateTestAddress, accept: true}
 	s := &PaymentService{gateUSDT: g, configService: NewPaymentConfigService(nil, settings, nil)}
 	create := func(uid, usd int64) *GateUSDTOrder {
@@ -91,10 +91,10 @@ func TestGateUSDTPostgres(t *testing.T) {
 		return o
 	}
 	var seq int
-	deposit := func(o *GateUSDTOrder, delta int64) gatewallet.Deposit {
+	deposit := func(o *GateUSDTOrder, delta int64) tronwallet.Deposit {
 		seq++
 		micros, _ := gateParseMicros(o.PayAmount)
-		return gatewallet.Deposit{TxID: fmt.Sprintf("ab%062x", seq), Address: gateTestAddress, Amount: gateAmount(micros + delta), Currency: "USDT", Chain: "TRX", Status: "DONE", Timestamp: o.CreatedAt.Unix()}
+		return tronwallet.Deposit{TxID: fmt.Sprintf("ab%062x", seq), Address: gateTestAddress, Micros: micros + delta, Timestamp: o.CreatedAt.Unix()}
 	}
 	assertCredit := func(uid, usd int64) {
 		t.Helper()
@@ -123,12 +123,8 @@ func TestGateUSDTPostgres(t *testing.T) {
 			_, err := s.CreateGateUSDTOrder(ctx, uid, v)
 			require.Equal(t, "INVALID_AMOUNT", infraerrors.Reason(err))
 		}
-		w.address = "other"
+		w.err = errors.New("stale block")
 		_, err := s.CreateGateUSDTOrder(ctx, uid, 10)
-		require.Equal(t, "GATE_USDT_UNAVAILABLE", infraerrors.Reason(err))
-		w.address = gateTestAddress
-		w.err = errors.New("closed")
-		_, err = s.CreateGateUSDTOrder(ctx, uid, 10)
 		require.Equal(t, "GATE_USDT_UNAVAILABLE", infraerrors.Reason(err))
 		w.err = nil
 		settings.values[SettingBalancePayDisabled] = "true"
@@ -182,7 +178,7 @@ func TestGateUSDTPostgres(t *testing.T) {
 		for _, err := range errs {
 			require.NoError(t, err)
 		}
-		w.deposits = []gatewallet.Deposit{d, deposit(o, 0)}
+		w.deposits = []tronwallet.Deposit{d, deposit(o, 0)}
 		require.NoError(t, s.reconcileGateUSDT(ctx))
 		got, err := s.GetGateUSDTOrder(ctx, uid, o.TradeNo)
 		require.NoError(t, err)
@@ -192,20 +188,19 @@ func TestGateUSDTPostgres(t *testing.T) {
 		require.Equal(t, d.TxID, got.TxID)
 		assertCredit(uid, 67)
 		o2 := create(other, 5)
-		d.Amount = o2.PayAmount
+		d.Micros, _ = gateParseMicros(o2.PayAmount)
 		d.Timestamp = o2.CreatedAt.Unix()
 		_, err = g.recordDeposit(ctx, d)
 		require.NoError(t, err)
 		assertCredit(other, 0)
 	})
-	t.Run("only validated private deposits", func(t *testing.T) {
+	t.Run("only valid transfers", func(t *testing.T) {
 		id := user()
 		o := create(id, 11)
-		for _, mutate := range []func(*gatewallet.Deposit){
-			func(d *gatewallet.Deposit) { d.Address = strings.ToLower(d.Address) }, func(d *gatewallet.Deposit) { d.Chain = "ETH" },
-			func(d *gatewallet.Deposit) { d.Currency = "USDC" }, func(d *gatewallet.Deposit) { d.Status = "PENDING" },
-			func(d *gatewallet.Deposit) { d.TxID = strings.Repeat("Z", 64) }, func(d *gatewallet.Deposit) { d.Timestamp-- },
-			func(d *gatewallet.Deposit) { d.Amount += "1" },
+		for _, mutate := range []func(*tronwallet.Deposit){
+			func(d *tronwallet.Deposit) { d.Address = strings.ToLower(d.Address) }, func(d *tronwallet.Deposit) { d.Micros = 0 },
+			func(d *tronwallet.Deposit) { d.TxID = strings.Repeat("Z", 64) }, func(d *tronwallet.Deposit) { d.Timestamp-- },
+			func(d *tronwallet.Deposit) { d.Micros++ },
 		} {
 			d := deposit(o, 0)
 			mutate(&d)
@@ -229,7 +224,7 @@ func TestGateUSDTPostgres(t *testing.T) {
 			got, err := s.GetGateUSDTOrder(ctx, id, o.TradeNo)
 			require.NoError(t, err)
 			if tc.want {
-				require.Equal(t, d.Amount, got.PaidAmount)
+				require.Equal(t, gateAmount(d.Micros), got.PaidAmount)
 				assertCredit(id, o.Amount)
 			} else {
 				require.Equal(t, "PENDING", got.Status)
@@ -244,7 +239,7 @@ func TestGateUSDTPostgres(t *testing.T) {
 			execSQL(`UPDATE gate_usdt_orders SET created_at=created_at-interval '1 hour',expires_at=expires_at-interval '1 hour' WHERE trade_no=$1`, o.TradeNo)
 			d := deposit(o, 0)
 			d.Timestamp += delta - 3600
-			w.deposits = []gatewallet.Deposit{d}
+			w.deposits = []tronwallet.Deposit{d}
 			require.NoError(t, s.reconcileGateUSDT(ctx))
 			got, err := s.GetGateUSDTOrder(ctx, id, o.TradeNo)
 			require.NoError(t, err)
@@ -259,7 +254,7 @@ func TestGateUSDTPostgres(t *testing.T) {
 				// transfer becomes visible only in a subsequent scan.
 				valid := deposit(o, 0)
 				valid.Timestamp = d.Timestamp - 1
-				w.deposits = []gatewallet.Deposit{d, valid}
+				w.deposits = []tronwallet.Deposit{d, valid}
 				require.NoError(t, s.reconcileGateUSDT(ctx))
 				got, err = s.GetGateUSDTOrder(ctx, id, o.TradeNo)
 				require.NoError(t, err)
@@ -304,24 +299,21 @@ func TestGateUSDTPostgres(t *testing.T) {
 		require.Len(t, items, 5)
 		require.Equal(t, int64(gateOrderLimit), n)
 	})
-	for i, reason := range []string{"DEP_CREDITED", "MANUAL_CREDIT", "USER_INACTIVE", "MANUAL_CREDIT"} {
+	for i, reason := range []string{"MANUAL_CREDIT", "USER_INACTIVE", "MANUAL_CREDIT"} {
 		t.Run(reason, func(t *testing.T) {
 			id := user()
 			o := create(id, int64(30+i))
 			d := deposit(o, 0)
 			switch i {
 			case 0:
-				d.Status = "DEP_CREDITED"
-			case 1:
 				execSQL(`INSERT INTO redeem_codes(code,type,status,used_by,value) VALUES('admin','admin_balance','used',$1,1)`, id)
-			case 2:
+			case 1:
 				execSQL(`UPDATE users SET status='disabled' WHERE id=$1`, id)
-			case 3:
+			case 2:
 				execSQL(`INSERT INTO redeem_codes(code,type,status,used_by,value,notes) VALUES('manual','balance','used',$1,1,$2)`, id, "manually settled "+o.TradeNo)
 			}
 			_, err := g.recordDeposit(ctx, d)
 			require.NoError(t, err)
-			d.Status = "DONE"
 			_, err = g.recordDeposit(ctx, d)
 			require.NoError(t, err)
 			items, n, err := s.AdminListGateUSDTOrders(ctx, id, 1, 10, "REVIEW")
@@ -347,10 +339,132 @@ func TestGateUSDTPostgres(t *testing.T) {
 		require.NoError(t, err)
 		assertCredit(id, 77)
 	})
+	t.Run("unverified transfer is retried, unrelated dust is not looked up", func(t *testing.T) {
+		id := user()
+		o := create(id, 91)
+		dust := deposit(o, 0)
+		dust.Micros = 1
+		w.deposits = []tronwallet.Deposit{deposit(o, 0), dust}
+		w.verifyErr = errors.New("not solidified")
+		before := w.verified
+		require.Error(t, s.reconcileGateUSDT(ctx))
+		require.Equal(t, before+1, w.verified)
+		assertCredit(id, 0)
+		w.verifyErr = nil
+		require.NoError(t, s.reconcileGateUSDT(ctx))
+		assertCredit(id, 91)
+		before = w.verified
+		require.NoError(t, s.reconcileGateUSDT(ctx))
+		require.Equal(t, before, w.verified, "recorded receipts need no further lookups")
+	})
+	t.Run("manual settlement", func(t *testing.T) {
+		balance := func(uid int64) string {
+			var v string
+			require.NoError(t, db.QueryRow(`SELECT balance::numeric(20,6)::text FROM users WHERE id=$1`, uid).Scan(&v))
+			return v
+		}
+		receive := func(d tronwallet.Deposit) string {
+			_, err := g.recordDeposit(ctx, d)
+			require.NoError(t, err)
+			return d.TxID
+		}
+		settle := func(o *GateUSDTOrder, tx, amount string, confirm bool) error {
+			_, err := s.SettleGateUSDTOrder(ctx, 1, o.TradeNo, tx, amount, confirm)
+			return err
+		}
+		reason := func(want string, err error) {
+			t.Helper()
+			require.Equal(t, want, infraerrors.Reason(err))
+		}
+		id := user()
+		o := create(id, 40)
+		short := deposit(o, 0)
+		short.Micros = 39_500_000 // underpaid, therefore unmatched
+		tx := receive(short)
+		reason("GATE_USDT_TX_INVALID", settle(o, "xyz", "1.000000", false))
+		reason("GATE_USDT_TX_NOT_FOUND", settle(o, strings.Repeat("f", 64), "1.000000", false))
+		p, err := s.PreviewGateUSDTSettlement(ctx, o.TradeNo, strings.ToUpper(tx))
+		require.NoError(t, err)
+		require.Equal(t, "39.500000", p.CreditAmount)
+		require.Equal(t, "0.500000", balance(id), "preview must not credit")
+		reason("GATE_USDT_AMOUNT_CHANGED", settle(o, tx, "40.000000", false))
+		w.verifyErr = errors.New("reorg")
+		reason("GATE_USDT_TX_UNVERIFIED", settle(o, tx, "39.500000", false))
+		w.verifyErr = nil
+		_, err = s.SettleGateUSDTOrder(ctx, 0, o.TradeNo, tx, "39.500000", false)
+		reason("FORBIDDEN", err)
+
+		var wg sync.WaitGroup
+		errs := make([]error, 6)
+		for i := range errs {
+			wg.Go(func() { errs[i] = settle(o, tx, "39.500000", false) })
+		}
+		wg.Wait()
+		wins := 0
+		for _, err := range errs {
+			if err == nil {
+				wins++
+			} else {
+				reason("GATE_USDT_SETTLED", err)
+			}
+		}
+		require.Equal(t, 1, wins)
+		require.Equal(t, "40.000000", balance(id))
+		got, err := s.GetGateUSDTOrder(ctx, id, o.TradeNo)
+		require.NoError(t, err)
+		require.Equal(t, "COMPLETED", got.Status)
+		require.Equal(t, "39.500000", got.Credited)
+		var operator string
+		require.NoError(t, db.QueryRow(`SELECT operator FROM payment_audit_logs WHERE order_id=$1 AND action='GATE_USDT_SETTLED'`, o.TradeNo).Scan(&operator))
+		require.Equal(t, "admin:1", operator)
+
+		require.Equal(t, tx, got.TxID)
+		require.Equal(t, "39.500000", got.PaidAmount)
+		_, n, err := s.AdminListGateUSDTOrders(ctx, id, 1, 10, "COMPLETED")
+		require.NoError(t, err)
+		require.Equal(t, int64(1), n)
+		// Paying the settled order again is recorded, never credited.
+		again := receive(deposit(o, 0))
+		var outcome string
+		require.NoError(t, db.QueryRow(`SELECT outcome FROM gate_usdt_receipts WHERE tx_id=$1`, again).Scan(&outcome))
+		require.Equal(t, "SECOND_TRANSFER", outcome)
+		require.Equal(t, "40.000000", balance(id))
+		// Even a scanner that matched before the settlement cannot credit it.
+		stale, err := db.BeginTx(ctx, nil)
+		require.NoError(t, err)
+		micros, _ := gateParseMicros(o.PayAmount)
+		c := gateCandidate{tradeNo: o.TradeNo, userID: id, usd: 40, pay: micros}
+		require.Error(t, c.credit(ctx, stale, gateCredit{txID: strings.Repeat("e", 64), paid: micros, at: o.CreatedAt, micros: 40 * gateMicros}))
+		require.NoError(t, stale.Rollback())
+
+		// The same transaction cannot pay a second order.
+		o2 := create(id, 41)
+		reason("GATE_USDT_TX_USED", settle(o2, tx, "39.500000", false))
+
+		// A late exact payment credits face value, but never another user.
+		execSQL(`UPDATE gate_usdt_orders SET created_at=created_at-interval '1 hour',expires_at=expires_at-interval '1 hour' WHERE trade_no=$1`, o2.TradeNo)
+		tx2 := receive(deposit(o2, 0))
+		thief := user()
+		stolen := create(thief, 42)
+		execSQL(`UPDATE gate_usdt_orders SET created_at=created_at-interval '1 hour',expires_at=expires_at-interval '1 hour' WHERE trade_no=$1`, stolen.TradeNo)
+		reason("GATE_USDT_TX_MISMATCH", settle(stolen, tx2, o2.PayAmount, false))
+		execSQL(`INSERT INTO redeem_codes(code,type,status,used_by,value) VALUES('admin-settle','admin_balance','used',$1,1)`, id)
+		reason("GATE_USDT_MANUAL_CREDIT", settle(o2, tx2, "41.000000", false))
+		require.Equal(t, "40.000000", balance(id))
+		require.NoError(t, settle(o2, tx2, "41.000000", true))
+		require.Equal(t, "81.000000", balance(id))
+		require.Equal(t, "0.500000", balance(thief))
+
+		// A payment made before the order existed is not eligible.
+		o3 := create(thief, 43)
+		early := deposit(o3, 0)
+		early.Micros, early.Timestamp = 43_000_000, early.Timestamp-1
+		reason("GATE_USDT_TX_MISMATCH", settle(o3, receive(early), "43.000000", false))
+	})
 	t.Run("scanner lock and incomplete history", func(t *testing.T) {
 		id := user()
 		o := create(id, 88)
-		w.deposits = []gatewallet.Deposit{deposit(o, 0)}
+		w.deposits = []tronwallet.Deposit{deposit(o, 0)}
 		before := w.scans
 		tx, err := db.BeginTx(ctx, nil)
 		require.NoError(t, err)

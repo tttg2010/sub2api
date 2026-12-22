@@ -66,7 +66,12 @@
             </div>
           </div>
 
-          <div v-else class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+          <div v-if="showInstructions && canOpenImToken" class="space-y-2" data-testid="imtoken-entry">
+            <a class="btn btn-primary w-full py-3 text-base" :href="IMTOKEN_ASSETS_LINK">{{ t('payment.gateUsdt.imTokenOpen') }}</a>
+            <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">{{ t('payment.gateUsdt.imTokenHint') }}</p>
+          </div>
+
+          <div v-if="!showInstructions" class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
             <p class="font-medium">{{ t('payment.gateUsdt.addressPendingTitle') }}</p>
             <p class="mt-1">{{ t('payment.gateUsdt.addressPendingDescription') }}</p>
             <button class="btn btn-secondary mt-3 px-3 py-1.5 text-xs" type="button" @click="refreshOrder">{{ t('common.refresh') }}</button>
@@ -81,7 +86,7 @@
           <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-center dark:border-emerald-500/30 dark:bg-emerald-500/10">
             <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 dark:bg-emerald-400/20 dark:text-emerald-300">✓</div>
             <p class="mt-3 text-lg font-semibold text-gray-900 dark:text-white">{{ t('payment.gateUsdt.completedTitle') }}</p>
-            <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">{{ t('payment.gateUsdt.completedAmount', { amount: activeOrder.amount }) }}</p>
+            <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">{{ t('payment.gateUsdt.completedAmount', { amount: Number(activeOrder.credited_amount ?? activeOrder.amount) }) }}</p>
             <dl class="mx-auto mt-3 grid max-w-md grid-cols-1 gap-2 text-left text-xs sm:grid-cols-2">
               <div><dt class="text-gray-500 dark:text-gray-400">{{ t('payment.gateUsdtOrders.paidAt') }}</dt><dd class="mt-0.5 text-gray-800 dark:text-gray-200">{{ activeOrder.paid_at ? new Date(activeOrder.paid_at).toLocaleString() : '—' }}</dd></div>
               <div><dt class="text-gray-500 dark:text-gray-400">{{ t('payment.gateUsdtOrders.txId') }}</dt><dd class="mt-0.5 break-all font-mono text-gray-800 dark:text-gray-200">{{ activeOrder.tx_id || '—' }}</dd></div>
@@ -142,6 +147,7 @@ import { useI18n } from 'vue-i18n'
 import QRCode from 'qrcode'
 import { gateUsdtAPI } from '@/api/gateUsdt'
 import { extractI18nErrorMessage } from '@/utils/apiError'
+import { IMTOKEN_ASSETS_LINK, isMobileBrowser } from '@/utils/imToken'
 import type { GateUSDTOrder } from '@/types/payment'
 
 const props = withDefaults(defineProps<{
@@ -166,6 +172,7 @@ const copiedKey = ref<'pay' | 'address' | ''>('')
 const remainingSeconds = ref(0)
 const qrCanvas = ref<HTMLCanvasElement | null>(null)
 const qrFailed = ref(false)
+const canOpenImToken = isMobileBrowser()
 
 let countdownTimer: number | null = null
 let pollTimer: number | null = null

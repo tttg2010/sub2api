@@ -33,6 +33,8 @@ export interface GateUSDTOrder {
   /** Exact six-decimal USDT amount to send, including the recognition tail. */
   pay_amount: string
   paid_amount?: string
+  /** USD actually added. Differs from amount after a manual settlement. */
+  credited_amount?: string
   network: 'TRON/TRC20'
   /** Returned only for the authenticated user's newly-created/detail active order. */
   address?: string
@@ -44,6 +46,19 @@ export interface GateUSDTOrder {
   user_id?: number
   review_reason?: string
   review_tx_id?: string
+}
+
+/** Result of checking a transaction against an order, before or after crediting. */
+export interface GateUSDTSettlement {
+  trade_no: string
+  user_id: number
+  tx_id: string
+  pay_amount: string
+  paid_amount: string
+  credit_amount: string
+  paid_at: string
+  outcome: string
+  manual_credit: boolean
 }
 
 // ==================== Configuration ====================
