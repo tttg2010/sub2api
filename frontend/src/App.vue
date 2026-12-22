@@ -30,7 +30,7 @@ const SUPPORT_HIDDEN_PATHS = new Set<string>([
 ])
 const showSupportWidget = computed(() => {
   const p = route.path
-  if (SUPPORT_HIDDEN_PATHS.has(p)) return false
+  if (!authStore.isAuthenticated || SUPPORT_HIDDEN_PATHS.has(p)) return false
   // Also hide on any route that explicitly opts out via meta.hideSupport
   return !(route.meta && (route.meta as Record<string, unknown>).hideSupport === true)
 })

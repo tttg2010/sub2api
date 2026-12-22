@@ -27,16 +27,6 @@
       </div>
     </Transition>
 
-    <!-- Hover hot-zone (invisible; triggers expanded state). Moves up with lift. -->
-    <div
-      v-if="!supportStore.open"
-      class="pointer-events-auto fixed right-0 w-32 h-32"
-      :style="{ bottom: liftPx + 'px' }"
-      aria-hidden="true"
-      @mouseenter="hovered = true"
-      @mouseleave="hovered = false"
-    ></div>
-
     <!-- Bubble: expanded form (full 56px) -->
     <button
       v-if="expanded"
@@ -50,8 +40,6 @@
       :style="{ bottom: (20 + liftPx) + 'px' }"
       :aria-label="t('support.toggle')"
       @click="toggle"
-      @mouseenter="hovered = true"
-      @mouseleave="hovered = false"
     >
       <!-- Hover tooltip -->
       <span
@@ -111,7 +99,6 @@
       :aria-label="t('support.toggle')"
       :title="t('support.cta')"
       @click="toggle"
-      @mouseenter="hovered = true"
       @focus="hovered = true"
       @blur="hovered = false"
     ></button>
@@ -139,32 +126,12 @@ const hovered = ref(false)
 // viewport corner; if so, lift the bubble above it so it never covers a
 // submit button, pagination arrow, or toolbar action.
 const liftPx = ref(0)
-const LIFT_AMOUNT = 72           // how high to jump when there is an obstacle
-const DETECT_SIZE = 320          // px from the bottom-right corner to scan
-// NOTE: do NOT exclude the right column; the bubble itself is excluded via
-// data-support-widget, and we want to catch buttons that sit directly behind
-// the bubble (same row as pagination arrows).
-const MIN_LIFT_INTERVAL_MS = 180 // throttle
-
-// Elements that count as "something the user may want to click near the
-// bottom-right"; if any intersects the bubble's would-be footprint, we lift.
-const OBSTACLE_SELECTOR = [
-  'button',
-  'a[href]',
-  'input:not([type="hidden"])',
-  'select',
-  'textarea',
-  '[role="button"]',
-  '[role="toolbar"]',
-  '[role="navigation"]',
-  '[data-support-avoid]',
-  '.pagination',
-  '.pagination button',
-  '.pagination a',
-  '.btn',
-  'nav button',
-  'nav a'
-].join(',')
+const FOOTPRINT_WIDTH = 84 // 气泡占用的右侧列宽
+const FOOTPRINT_HEIGHT = 84
+const HOVER_ZONE = 96
+const MIN_LIFT_INTERVAL_MS = 180
+const OBSTACLE_SELECTOR =
+  'button, a[href], input:not([type="hidden"]), select, textarea, [role="button"], [data-support-avoid]'
 
 let lastRunAt = 0
 let scheduled = false
@@ -186,47 +153,43 @@ function scheduleMeasure(immediate = false) {
   }
 }
 
-function elementHits(el: Element, zone: { l: number; t: number; r: number; b: number }): boolean {
-  if (!el || !(el instanceof HTMLElement)) return false
-  // Skip anything from the support widget itself.
-  if (el.closest('[data-support-widget], .support-bubble-root')) return false
-  // Skip invisible nodes (display:none, visibility:hidden).
-  const style = window.getComputedStyle(el)
-  if (style.visibility === 'hidden' || style.display === 'none' || style.pointerEvents === 'none') return false
-  const r = el.getBoundingClientRect()
-  if (r.width < 4 || r.height < 4) return false
-  // Rectangle-vs-rectangle intersection with the bubble footprint.
-  const hitH = r.right > zone.l && r.left < zone.r
-  const hitV = r.bottom > zone.t && r.top < zone.b
-  return hitH && hitV
+function obstacleRects(): DOMRect[] {
+  const left = window.innerWidth - FOOTPRINT_WIDTH
+  const rects: DOMRect[] = []
+  for (const el of document.querySelectorAll<HTMLElement>(OBSTACLE_SELECTOR)) {
+    const r = el.getBoundingClientRect()
+    // 先做几何过滤，只对落在右侧列内的元素读取样式
+    if (r.width < 4 || r.height < 4 || r.height > 200 || r.right <= left) continue
+    if (r.bottom <= 0 || r.top >= window.innerHeight) continue
+    if (el.closest('[data-support-widget]')) continue
+    const style = window.getComputedStyle(el)
+    if (style.visibility === 'hidden' || style.pointerEvents === 'none') continue
+    rects.push(r)
+  }
+  return rects.sort((a, b) => b.bottom - a.bottom)
 }
 
+// 从底部向上找第一段没有可点控件的空位。
 function measure() {
-  // While the panel is open the panel itself reserves the space; no need to lift extra.
   if (supportStore.open) {
-    if (liftPx.value !== 0) liftPx.value = 0
+    liftPx.value = 0
     return
   }
-  const vw = window.innerWidth
   const vh = window.innerHeight
-  // The bubble (expanded or collapsed) occupies right ~20px .. ~76px, bottom 0..60.
-  // We check a slightly inflated zone around that footprint plus to the left,
-  // so we catch pagination arrows / submit buttons sitting next to the bubble.
-  const zone = {
-    l: vw - DETECT_SIZE,
-    t: vh - DETECT_SIZE,
-    r: vw,
-    b: vh
+  let lift = 0
+  for (const r of obstacleRects()) {
+    const bottom = vh - lift
+    if (r.top < bottom && r.bottom > bottom - FOOTPRINT_HEIGHT) lift = vh - r.top + 4
   }
-  // Query *every* potential obstacle once. This is cheap because the browser
-  // evaluates the selector against indexed node collections.
-  const candidates = document.querySelectorAll(OBSTACLE_SELECTOR)
-  let hit = false
-  for (const el of candidates) {
-    if (elementHits(el, zone)) { hit = true; break }
-  }
-  const target = hit ? LIFT_AMOUNT : 0
-  if (liftPx.value !== target) liftPx.value = target
+  liftPx.value = Math.min(lift, Math.max(0, vh - 160))
+}
+
+function onPointerMove(ev: MouseEvent) {
+  const bottom = window.innerHeight - liftPx.value
+  hovered.value =
+    ev.clientX >= window.innerWidth - HOVER_ZONE &&
+    ev.clientY <= bottom &&
+    ev.clientY >= bottom - HOVER_ZONE
 }
 
 // Expanded = full 56px bubble. Shown when:
@@ -264,6 +227,7 @@ onMounted(() => {
   window.addEventListener('resize', resizeListener)
 
   window.addEventListener('keydown', onKeydown)
+  window.addEventListener('mousemove', onPointerMove, { passive: true })
 })
 
 onBeforeUnmount(() => {
@@ -271,6 +235,7 @@ onBeforeUnmount(() => {
   if (scrollListener) window.removeEventListener('scroll', scrollListener, { capture: true } as any)
   if (resizeListener) window.removeEventListener('resize', resizeListener)
   window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('mousemove', onPointerMove)
 })
 
 // Re-measure when route changes (page content wholly swapped).

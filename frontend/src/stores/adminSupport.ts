@@ -57,8 +57,7 @@ export const useAdminSupportStore = defineStore('adminSupport', () => {
       if (filters.q.trim()) params.q = filters.q.trim()
       if (filters.unreadOnly) params.unread_only = 1
       if (filters.assignee === 'me') params.assignee_id = 'me'
-      // 'unassigned' is signaled by assignee_id=0 per contract; backend may accept either —
-      // we leave it undefined and rely on backend to filter when needed.
+      if (filters.assignee === 'unassigned') params.assignee_id = 0
 
       const resp = await adminSupportAPI.listFeedback(params)
       items.value = resp.items

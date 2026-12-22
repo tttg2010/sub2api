@@ -4,6 +4,7 @@
  */
 import { ref, computed, onBeforeUnmount } from 'vue'
 import { useAuthStore } from '@/stores/auth'
+import { buildApiUrl } from '@/api/url'
 
 export type ChatKind = 'text' | 'image' | 'markdown'
 export type ChatFrom = 'me' | 'bot' | 'staff' | 'system'
@@ -45,11 +46,11 @@ function uuid(): string {
   return 'cmid-' + Math.random().toString(36).slice(2) + Date.now().toString(36)
 }
 
-function resolveWsUrl(token: string): string {
-  const base = import.meta.env.VITE_SUPPORT_WS_URL
-  if (base) return `${base}?token=${encodeURIComponent(token)}`
-  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-  return `${proto}//${window.location.host}/ws/support?token=${encodeURIComponent(token)}`
+// 令牌经 Sec-WebSocket-Protocol 传递，不放进 URL。
+function openSocket(token: string): WebSocket {
+  const url = new URL(buildApiUrl('/support/ws/user'), window.location.origin)
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  return new WebSocket(url.toString(), ['sub2api-support', `jwt.${token}`])
 }
 
 export function useSupportChat() {
@@ -180,7 +181,7 @@ export function useSupportChat() {
         const items = (frame.payload.items ?? []) as any[]
         const mapped: ChatMessage[] = items.map((p) => ({
           msg_id: p.msg_id,
-          from: p.from,
+          from: p.from === 'user' ? 'me' : p.from,
           staff_name: p.staff_name,
           staff_avatar: p.staff_avatar,
           kind: p.kind ?? 'text',
@@ -189,7 +190,8 @@ export function useSupportChat() {
           ts: p.ts ?? new Date().toISOString(),
           status: 'delivered'
         }))
-        messages.value = [...mapped, ...messages.value]
+        // 服务端在每次连接后下发完整历史，直接替换避免重连重复
+        messages.value = mapped
         break
       }
       case 'error':
@@ -216,7 +218,7 @@ export function useSupportChat() {
     manualClosed = false
     status.value = 'connecting'
     try {
-      socket = new WebSocket(resolveWsUrl(token))
+      socket = openSocket(token)
     } catch (e) {
       status.value = 'error'
       scheduleReconnect()

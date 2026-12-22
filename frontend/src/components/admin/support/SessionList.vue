@@ -81,6 +81,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useAuthStore } from '@/stores/auth'
 import { useAdminSupportChatStore } from '@/stores/adminSupportChat'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 
@@ -90,7 +91,7 @@ const store = useAdminSupportChatStore()
 const filters = computed<{ value: 'all' | 'waiting' | 'mine'; label: string; count: number }[]>(() => [
   { value: 'all', label: t('admin.support.chat.filters.all'), count: store.counts.all },
   { value: 'waiting', label: t('admin.support.chat.filters.waiting'), count: store.counts.waiting },
-  { value: 'mine', label: t('admin.support.chat.filters.mine'), count: store.counts.active }
+  { value: 'mine', label: t('admin.support.chat.filters.mine'), count: store.sessions.filter((s) => s.assignee_id === useAuthStore().user?.id).length }
 ])
 
 function relTime(iso: string) {

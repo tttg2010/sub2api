@@ -74,7 +74,7 @@ export default {
       confirmClose: 'End this session?',
       fromBot: 'Bot',
       placeholder: 'Reply to the user. Enter to send, Shift+Enter for newline',
-      composerHint: 'Encrypted · This chat is audited',
+      composerHint: 'Replies are visible to the user',
       closedPlaceholder: 'This session is closed',
       disconnectedPlaceholder: 'Reconnecting…',
       sendFailed: 'Failed to send',

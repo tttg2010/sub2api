@@ -71,12 +71,12 @@ export interface AdminFeedbackListResponse {
 
 export const adminSupportAPI = {
   async listFeedback(params: AdminFeedbackListParams = {}) {
-    const { data } = await apiClient.get<AdminFeedbackListResponse>('/admin/support/feedback', { params })
+    const { data } = await apiClient.get<AdminFeedbackListResponse>('/support-desk/feedback', { params })
     return data
   },
 
   async getFeedback(id: number) {
-    const { data } = await apiClient.get<AdminFeedbackDetail>(`/admin/support/feedback/${id}`)
+    const { data } = await apiClient.get<AdminFeedbackDetail>(`/support-desk/feedback/${id}`)
     return data
   },
 
@@ -85,17 +85,17 @@ export const adminSupportAPI = {
       id: number
       status: FeedbackStatus
       reply: AdminFeedbackReply
-    }>(`/admin/support/feedback/${id}/reply`, body)
+    }>(`/support-desk/feedback/${id}/reply`, body)
     return data
   },
 
   async patch(id: number, body: Partial<Pick<AdminFeedbackDetail, 'status' | 'assignee_id' | 'internal_notes' | 'priority'>>) {
-    const { data } = await apiClient.patch<AdminFeedbackDetail>(`/admin/support/feedback/${id}`, body)
+    const { data } = await apiClient.patch<AdminFeedbackDetail>(`/support-desk/feedback/${id}`, body)
     return data
   },
 
   async bulk(body: { ids: number[]; action: 'close' | 'assign'; assignee_id?: number }) {
-    const { data } = await apiClient.post<{ updated: number }>('/admin/support/feedback/bulk', body)
+    const { data } = await apiClient.post<{ updated: number }>('/support-desk/feedback/bulk', body)
     return data
   }
 }

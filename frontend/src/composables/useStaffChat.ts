@@ -4,6 +4,7 @@
  */
 import { ref, computed, onBeforeUnmount } from 'vue'
 import { useAuthStore } from '@/stores/auth'
+import { buildApiUrl } from '@/api/url'
 import type { StaffChatMessage, StaffSessionSummary } from '@/api/staffSupport'
 
 export type StaffWsStatus = 'idle' | 'connecting' | 'open' | 'closed' | 'error'
@@ -23,11 +24,11 @@ function uuid(): string {
   return 'cmid-' + Math.random().toString(36).slice(2) + Date.now().toString(36)
 }
 
-function resolveWsUrl(token: string): string {
-  const base = import.meta.env.VITE_SUPPORT_STAFF_WS_URL
-  if (base) return `${base}?token=${encodeURIComponent(token)}`
-  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-  return `${proto}//${window.location.host}/ws/support/staff?token=${encodeURIComponent(token)}`
+// 令牌经 Sec-WebSocket-Protocol 传递，不放进 URL。
+function openSocket(token: string): WebSocket {
+  const url = new URL(buildApiUrl('/support/ws/staff'), window.location.origin)
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  return new WebSocket(url.toString(), ['sub2api-support', `jwt.${token}`])
 }
 
 export interface StaffChatHandlers {
@@ -140,7 +141,7 @@ export function useStaffChat(handlers: StaffChatHandlers = {}) {
     manualClosed = false
     status.value = 'connecting'
     try {
-      socket = new WebSocket(resolveWsUrl(token))
+      socket = openSocket(token)
     } catch {
       status.value = 'error'
       scheduleReconnect()
