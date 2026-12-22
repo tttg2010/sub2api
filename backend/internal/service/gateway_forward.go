@@ -119,10 +119,27 @@ func sleepWithContext(ctx context.Context, d time.Duration) error {
 }
 
 // Forward 转发请求到Claude API
+// rejectGeminiAccountOnAnthropicChain 拦截 Gemini 账号进入 Anthropic 协议转发链：
+// 该链按 Anthropic 上游拼地址（Gemini API Key 账号无 base_url 时回落
+// api.anthropic.com）并按 Anthropic 方式携带凭据，Gemini 凭据会被发往错误的主机。
+// Gemini 账号必须经 GeminiMessagesCompatService 转换。
+func rejectGeminiAccountOnAnthropicChain(account *Account) error {
+	if account != nil && account.Platform == PlatformGemini {
+		return fmt.Errorf("account %d is a gemini account and cannot be forwarded through the anthropic protocol chain", account.ID)
+	}
+	return nil
+}
+
 func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *Account, parsed *ParsedRequest) (result *ForwardResult, err error) {
 	startTime := time.Now()
 	if parsed == nil {
 		return nil, fmt.Errorf("parse request: empty request")
+	}
+	if err := rejectGeminiAccountOnAnthropicChain(account); err != nil {
+		return nil, err
+	}
+	if err := s.admitAnthropic(c, account, parsed.Model, parsed.Body.Bytes(), clientMessages); err != nil {
+		return nil, err
 	}
 	// API-key mappings and OAuth native IDs are resolved before mimicry.
 	validationModel := parsed.Model
@@ -145,6 +162,9 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 	// service_tier. Attach it at this shared boundary so passthrough, OAuth and
 	// partial-stream results all use the same billing and usage-log path.
 	defer func() {
+		if err == nil && result != nil {
+			s.anthropicSucceeded(c)
+		}
 		if result != nil {
 			if tier := anthropicSpeedServiceTier(account, parsed.Speed, anthropicSpeedModel(parsed, result)); tier != nil {
 				result.ServiceTier = tier
@@ -676,6 +696,9 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 
 				respBody, _ := s.readUpstreamErrorBody(resp)
 				_ = resp.Body.Close()
+				if err := s.checkAnthropicFailure(ctx, c, account, resp, respBody, clientMessages); err != nil {
+					return nil, err
+				}
 				appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
 					ProxyID:            opsUpstreamProxyID(account),
 					ProxyName:          opsUpstreamProxyName(account),
@@ -725,6 +748,9 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 		if s.shouldFailoverUpstreamError(resp.StatusCode) {
 			respBody, _ := s.readUpstreamErrorBody(resp)
 			_ = resp.Body.Close()
+			if err := s.checkAnthropicFailure(ctx, c, account, resp, respBody, clientMessages); err != nil {
+				return nil, err
+			}
 			resp.Body = io.NopCloser(bytes.NewReader(respBody))
 
 			// 调试日志：打印重试耗尽后的错误响应
@@ -762,6 +788,9 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 	if resp.StatusCode >= 400 && s.shouldFailoverUpstreamError(resp.StatusCode) {
 		respBody, _ := s.readUpstreamErrorBody(resp)
 		_ = resp.Body.Close()
+		if err := s.checkAnthropicFailure(ctx, c, account, resp, respBody, clientMessages); err != nil {
+			return nil, err
+		}
 		resp.Body = io.NopCloser(bytes.NewReader(respBody))
 
 		// 调试日志：打印上游错误响应
@@ -803,6 +832,9 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 			resp.Body = io.NopCloser(bytes.NewReader(respBody))
 
 			if s.shouldFailoverOn400(respBody) {
+				if !s.allowAnthropicFailure(c, account, resp.StatusCode, resp.Header) {
+					return nil, clientMessages.circuitError(c)
+				}
 				upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(respBody))
 				upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 				upstreamDetail := ""
@@ -865,6 +897,9 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 		if err != nil {
 			var sseErr *sseStreamErrorEventError
 			if errors.As(err, &sseErr) {
+				if isAnthropicLongContextError(account, http.StatusTooManyRequests, []byte(sseErr.RawData)) {
+					return nil, clientMessages.reject(c, http.StatusBadRequest, "invalid_request_error", errLongContextCredits)
+				}
 				return nil, s.sseStreamErrorEventFailover(ctx, c, account, resp, sseErr.RawData, reqModel, c.Writer.Size() != writerSizeBeforeStream)
 			}
 			// 流中断（缺失 terminal 事件、读错误、数据间隔超时等）时保留已观测到的
@@ -985,6 +1020,11 @@ func (s *GatewayService) checkChannelPricingRestriction(ctx context.Context, gro
 	if groupID == nil || s.channelService == nil || requestedModel == "" {
 		return false
 	}
+	if GenericCompositePoolActive(ctx) {
+		return checkCompositePoolChannelPricingRestriction(ctx, func(candCtx context.Context) bool {
+			return s.checkChannelPricingRestriction(candCtx, groupID, requestedModel)
+		})
+	}
 	mapping := s.channelService.ResolveChannelMapping(ctx, *groupID, requestedModel)
 	billingModel := billingModelForRestriction(mapping.BillingModelSource, requestedModel, mapping.MappedModel)
 	if billingModel == "" {
@@ -1015,8 +1055,14 @@ func billingModelForRestriction(source, requestedModel, channelMappedModel strin
 // isUpstreamModelRestrictedByChannel 检查账号映射后的上游模型是否受渠道定价限制。
 // 仅在 BillingModelSource="upstream" 且 RestrictModels=true 时由调度循环调用。
 func (s *GatewayService) isUpstreamModelRestrictedByChannel(ctx context.Context, groupID int64, account *Account, requestedModel string) bool {
-	if s.channelService == nil {
+	if s.channelService == nil || account == nil {
 		return false
+	}
+	if GenericCompositePoolActive(ctx) && account.Platform != "" {
+		ctx = WithResolvedTargetPlatform(ctx, account.Platform)
+		if mapping := s.channelService.ResolveChannelMapping(ctx, groupID, requestedModel); mapping.Mapped {
+			requestedModel = mapping.MappedModel
+		}
 	}
 	upstreamModel := resolveAccountUpstreamModel(account, requestedModel)
 	if upstreamModel == "" {
@@ -1070,6 +1116,11 @@ func (s *GatewayService) sseStreamErrorEventFailover(ctx context.Context, c *gin
 	semanticStatus := http.StatusForbidden
 	if !outputStarted && gjson.GetBytes(body, "error.type").String() == "overloaded_error" {
 		semanticStatus = 529
+	}
+	if !outputStarted && !s.allowAnthropicFailure(c, account, semanticStatus, resp.Header) {
+		return &UpstreamFailoverError{StatusCode: semanticStatus, NextAccountAction: NextAccountStop, Scope: GatewayFailureScopeProvider}
+	}
+	if semanticStatus == 529 {
 		syntheticResp := &http.Response{
 			StatusCode: semanticStatus,
 			Header:     resp.Header.Clone(),

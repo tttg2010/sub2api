@@ -140,24 +140,25 @@ export default {
     notFoundDescription: 'This legal document does not exist or has been removed by an administrator.',
     updatedAt: 'Updated: {date}',
     empty: 'No content',
-    loginAgreement: 'Login Agreement',
+    loginAgreement: 'Registration Agreement',
     adminCompliance: 'Deployment and Operation Compliance Commitment',
     loginAgreementPrompt: {
       checkboxPrefix: 'I have read and agree to ',
       documentSeparator: ', ',
-      noticeTitle: 'Accept the latest terms before continuing.',
-      noticeDescription: 'Account/password login and quick sign-in stay disabled until you accept.',
-      viewTerms: 'View terms',
-      dialogTitle: 'Terms Update Notice',
-      dialogDescription: 'Our service terms were updated on {date}. Please read and accept the following terms before continuing.',
+      noticeTitle: 'Accept the latest registration agreement before continuing.',
+      noticeDescription: 'The registration form remains editable, but submission and quick sign-up stay disabled until you accept.',
+      viewTerms: 'View registration agreement',
+      dialogTitle: 'Registration Agreement Update Notice',
+      dialogDescription: 'Our registration agreement was updated on {date}. Please read and accept it before creating an account.',
       recently: 'recently',
       relatedDocuments: 'Related documents',
       reject: 'Reject',
       accept: 'Accept and continue',
-      loginRejectedWarning: 'Account/password login and quick sign-in are disabled until you accept the latest terms.',
-      loginRequiredWarning: 'Please read and accept the latest terms before logging in.',
-      registerRejectedWarning: 'Registration and quick sign-in are disabled until you accept the latest terms.',
-      registerRequiredWarning: 'Please read and accept the latest terms before registering.'
+      loginRejectedWarning: 'Login is not restricted by the registration agreement.',
+      loginRequiredWarning: 'Login is not restricted by the registration agreement.',
+      registerRejectedWarning: 'Registration and quick sign-up are disabled until you accept the latest registration agreement.',
+      registerRequiredWarning: 'Please read and accept the latest registration agreement before registering.',
+      settingsLoadFailed: 'Failed to load the registration agreement. Refresh and try again.'
     }
   },
 
@@ -165,6 +166,9 @@ export default {
   nav: {
     dashboard: 'Dashboard',
     announcements: 'Announcements',
+    supportWorkbench: 'Online Support',
+    supportFeedback: 'Feedback',
+    supportChat: 'Live Chat',
     apiKeys: 'API Keys',
     batchImage: 'Batch Images',
     usage: 'Usage',
@@ -180,6 +184,7 @@ export default {
     channels: 'Channels',
     availableChannels: 'Available Channels',
     modelPlaza: 'Model Plaza',
+    customerSupport: 'Support',
     subscriptions: 'Subscriptions',
     accounts: 'Accounts',
     plugins: 'Plugins',
@@ -194,7 +199,6 @@ export default {
     collapse: 'Collapse',
     expand: 'Expand',
     logout: 'Logout',
-    github: 'GitHub',
     mySubscriptions: 'My Subscriptions',
     buySubscription: 'Recharge / Subscription',
     recharge: 'Recharge',
@@ -249,6 +253,8 @@ export default {
     errors: {
       USER_NOT_ACTIVE: 'Account has been disabled.',
       EMAIL_BLOCKED: 'This email address is not allowed. Please use a different one.',
+      REGISTRATION_AGREEMENT_REQUIRED: 'Please read and accept the latest registration agreement before registering.',
+      REGISTRATION_AGREEMENT_OUTDATED: 'The registration agreement has been updated. Please review and accept it again before registering.',
     },
     registrationFailed: 'Registration failed. Please try again.',
     emailDomainRegistrationLimit:
@@ -455,6 +461,37 @@ export default {
     verifyFailed: 'Verification failed, please try again',
     notEnabled: 'This operation requires two-factor authentication. Please enable TOTP in your profile first.',
     adminApiKeyForbidden: 'Admin API keys cannot perform this operation. Use a two-factor verified admin session.'
+  },
+
+  // Customer Support (header popover with 4 WeChat QR codes)
+  customerSupport: {
+    title: 'Contact us on WeChat',
+    subtitle: 'Scan the QR for 1-on-1 support by role',
+    hours: 'Online now · Mon–Sun 9:00 – 21:00',
+    docsLink: 'Open docs',
+    mockPending: 'QR coming soon',
+    roles: {
+      tech: {
+        name: 'Tech Support',
+        desc: 'Integration / errors / API',
+        chip: '24/7'
+      },
+      service: {
+        name: 'Customer Service',
+        desc: 'General questions',
+        chip: 'Live'
+      },
+      preSales: {
+        name: 'Pre-Sales',
+        desc: 'Plans / quotes / partnership',
+        chip: 'Sales'
+      },
+      afterSales: {
+        name: 'After-Sales',
+        desc: 'Refunds / invoices / disputes',
+        chip: 'Priority'
+      }
+    }
   },
 
   // Dashboard

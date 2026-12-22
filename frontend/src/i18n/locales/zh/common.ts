@@ -140,24 +140,25 @@ export default {
     notFoundDescription: '当前条款文档不存在或已被管理员移除。',
     updatedAt: '更新日期：{date}',
     empty: '暂无正文内容',
-    loginAgreement: '登录条款',
+    loginAgreement: '注册协议',
     adminCompliance: '部署与运营合规承诺',
     loginAgreementPrompt: {
       checkboxPrefix: '我已阅读并同意',
       documentSeparator: '、',
-      noticeTitle: '继续登录前需要先同意最新条款。',
-      noticeDescription: '未同意前，账号密码输入和快捷登录会保持禁用。',
-      viewTerms: '查看条款',
-      dialogTitle: '条款更新通知',
-      dialogDescription: '我们的服务条款已于 {date} 更新。在继续使用服务之前，请仔细阅读并同意以下条款。',
+      noticeTitle: '继续注册前需要先同意最新注册协议。',
+      noticeDescription: '未同意前，注册表单和快捷注册会保持可填写但无法提交。',
+      viewTerms: '查看注册协议',
+      dialogTitle: '注册协议更新通知',
+      dialogDescription: '我们的注册协议已于 {date} 更新。在创建账户之前，请仔细阅读并同意以下协议。',
       recently: '近期',
       relatedDocuments: '相关文档',
       reject: '拒绝',
       accept: '同意并继续',
-      loginRejectedWarning: '未同意最新条款前，无法输入账号密码或使用快捷登录。',
-      loginRequiredWarning: '请先阅读并同意最新条款后再登录。',
-      registerRejectedWarning: '未同意最新条款前，无法注册或使用快捷登录。',
-      registerRequiredWarning: '请先阅读并同意最新条款后再注册。'
+      loginRejectedWarning: '登录不受注册协议限制。',
+      loginRequiredWarning: '登录不受注册协议限制。',
+      registerRejectedWarning: '未同意最新注册协议前，无法注册或使用快捷注册。',
+      registerRequiredWarning: '请先阅读并同意最新注册协议后再注册。',
+      settingsLoadFailed: '注册协议加载失败，请刷新页面后重试。'
     }
   },
 
@@ -165,6 +166,9 @@ export default {
   nav: {
     dashboard: '仪表盘',
     announcements: '公告',
+    supportWorkbench: '在线支持',
+    supportFeedback: '反馈工单',
+    supportChat: '在线会话',
     apiKeys: 'API 密钥',
     batchImage: '批量生图',
     usage: '使用记录',
@@ -180,6 +184,7 @@ export default {
     channels: '渠道管理',
     availableChannels: '可用渠道',
     modelPlaza: '模型广场',
+    customerSupport: '客服支持',
     subscriptions: '订阅管理',
     accounts: '账号管理',
     plugins: '插件管理',
@@ -194,7 +199,6 @@ export default {
     collapse: '收起',
     expand: '展开',
     logout: '退出登录',
-    github: 'GitHub',
     mySubscriptions: '我的订阅',
     buySubscription: '充值/订阅',
     recharge: '充值',
@@ -249,6 +253,8 @@ export default {
     errors: {
       USER_NOT_ACTIVE: '账号已被禁用',
       EMAIL_BLOCKED: '该邮箱不允许注册，请更换其他邮箱。',
+      REGISTRATION_AGREEMENT_REQUIRED: '请先阅读并同意最新注册协议后再注册。',
+      REGISTRATION_AGREEMENT_OUTDATED: '注册协议已更新，请重新阅读并同意后再注册。',
     },
     registrationFailed: '注册失败，请重试。',
     emailDomainRegistrationLimit:
@@ -454,6 +460,37 @@ export default {
     verifyFailed: '验证失败，请重试',
     notEnabled: '此操作需要开启二次验证，请先在个人资料中启用 TOTP。',
     adminApiKeyForbidden: '管理 API Key 无法执行此操作，请使用已通过二次验证的管理员会话。'
+  },
+
+  // Customer Support (header popover with 4 WeChat QR codes)
+  customerSupport: {
+    title: '微信联系我们',
+    subtitle: '扫码添加对应角色微信，1v1 服务',
+    hours: '当前在线 · 工作日 9:00 – 21:00',
+    docsLink: '查看文档中心',
+    mockPending: '二维码待上传',
+    roles: {
+      tech: {
+        name: '技术支持',
+        desc: '集成 / 报错 / API',
+        chip: '7×24'
+      },
+      service: {
+        name: '客服',
+        desc: '日常咨询 · 通用',
+        chip: '在线'
+      },
+      preSales: {
+        name: '售前',
+        desc: '选型 / 报价 / 合作',
+        chip: '商务'
+      },
+      afterSales: {
+        name: '售后',
+        desc: '退款 / 发票 / 投诉',
+        chip: '优先'
+      }
+    }
   },
 
   // Dashboard

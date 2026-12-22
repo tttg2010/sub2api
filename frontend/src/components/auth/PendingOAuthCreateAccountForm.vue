@@ -34,7 +34,12 @@
         @error="onTurnstileError"
       />
     </div>
-    <div v-if="emailVerifyEnabled" class="flex gap-3">
+    <!--
+      第三方首登建号时后端无条件校验本地邮箱验证码（VerifyOAuthEmailCode 有意独立于
+      全局 email_verify_enabled 开关，防止把他人邮箱绑进新账号），发码端点同样不看该开关。
+      因此这里不能按全局开关隐藏发码入口，否则关闭邮箱验证后用户无法完成建号。
+    -->
+    <div class="flex gap-3">
       <input
         v-model="verifyCode"
         :data-testid="`${testIdPrefix}-create-account-verify-code`"
@@ -61,10 +66,10 @@
         }}
       </button>
     </div>
-    <p v-if="emailVerifyEnabled && sendCodeSuccess" class="text-sm text-green-600 dark:text-green-400">
+    <p v-if="sendCodeSuccess" class="text-sm text-green-600 dark:text-green-400">
       {{ t('auth.codeSentSuccess') }}
     </p>
-    <p v-else-if="emailVerifyEnabled" class="text-xs text-gray-500 dark:text-dark-400">
+    <p v-else class="text-xs text-gray-500 dark:text-dark-400">
       {{ t('auth.verificationCodeHint') }}
     </p>
     <input
@@ -76,11 +81,23 @@
       :placeholder="t('auth.invitationCodePlaceholder')"
       :disabled="isSubmitting"
     />
+    <LoginAgreementPrompt
+      v-if="loginAgreementEnabled"
+      :accepted="agreementAccepted"
+      :documents="loginAgreementDocuments"
+      :mode="loginAgreementMode"
+      :updated-at="loginAgreementUpdatedAt"
+      :visible="showAgreementModal"
+      :error="agreementError"
+      @accept="acceptLoginAgreement"
+      @reject="rejectLoginAgreement"
+      @open="showAgreementModal = true"
+    />
     <button
       :data-testid="`${testIdPrefix}-create-account-submit`"
       type="button"
       class="btn btn-primary w-full"
-      :disabled="isSubmitting || !email.trim() || password.length < 6 || (invitationCodeEnabled && !invitationCode.trim()) || (turnstileEnabled && !turnstileToken)"
+      :disabled="isSubmitting || agreementGateActive || !email.trim() || password.length < 6 || (invitationCodeEnabled && !invitationCode.trim()) || (turnstileEnabled && !turnstileToken)"
       @click="handleSubmit"
     >
       {{ isSubmitting ? t('common.processing') : t('auth.createAccount') }}
@@ -100,8 +117,10 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import TurnstileWidget from '@/components/CaptchaChallenge.vue'
+import LoginAgreementPrompt from '@/components/auth/LoginAgreementPrompt.vue'
 import { getPublicSettings, sendPendingOAuthVerifyCode } from '@/api/auth'
 import { useAppStore } from '@/stores'
+import type { LoginAgreementDocument } from '@/types'
 
 export type PendingOAuthCreateAccountPayload = {
   email: string
@@ -111,6 +130,9 @@ export type PendingOAuthCreateAccountPayload = {
   tencentCaptchaTicket?: string
   tencentCaptchaRandstr?: string
   invitationCode?: string
+  agreementAccepted?: boolean
+  agreementRevision?: string
+  agreementAcceptedAt?: string
 }
 
 const props = defineProps<{
@@ -137,7 +159,6 @@ const sendCodeError = ref('')
 const sendCodeSuccess = ref(false)
 const countdown = ref(0)
 const invitationCodeEnabled = ref(false)
-const emailVerifyEnabled = ref(true)
 const turnstileEnabled = ref(false)
 const turnstileSiteKey = ref('')
 const tencentCaptchaEnabled = ref(false)
@@ -150,6 +171,17 @@ const aliyunCaptchaRegion = ref('cn')
 const turnstileToken = ref('')
 const tencentCaptchaRandstr = ref('')
 const turnstileRef = ref<InstanceType<typeof TurnstileWidget> | null>(null)
+const LOGIN_AGREEMENT_STORAGE_KEY = 'sub2api_login_agreement_consent'
+const loginAgreementEnabled = ref(false)
+const loginAgreementMode = ref<'modal' | 'checkbox' | string>('modal')
+const loginAgreementUpdatedAt = ref('')
+const loginAgreementRevision = ref('')
+const loginAgreementDocuments = ref<LoginAgreementDocument[]>([])
+const agreementAccepted = ref(false)
+const agreementAcceptedAt = ref('')
+const agreementError = ref('')
+const showAgreementModal = ref(false)
+const agreementGateActive = computed(() => loginAgreementEnabled.value && !agreementAccepted.value)
 const aliyunCaptchaReady = computed(
   () =>
     aliyunCaptchaEnabled.value &&
@@ -302,9 +334,62 @@ async function handleSendCode() {
   }
 }
 
+function applyLoginAgreementSettings(settings: Awaited<ReturnType<typeof getPublicSettings>>): void {
+  const documents = Array.isArray(settings.login_agreement_documents)
+    ? settings.login_agreement_documents.filter(document => document.title?.trim())
+    : []
+  loginAgreementDocuments.value = documents
+  loginAgreementEnabled.value = settings.login_agreement_enabled === true && documents.length > 0
+  loginAgreementMode.value = settings.login_agreement_mode === 'checkbox' ? 'checkbox' : 'modal'
+  loginAgreementUpdatedAt.value = settings.login_agreement_updated_at || ''
+  loginAgreementRevision.value = settings.login_agreement_revision ||
+    (documents.length > 0
+      ? `${loginAgreementUpdatedAt.value}:${documents.map(document => `${document.id}:${document.title}`).join('|')}`
+      : '')
+
+  try {
+    const stored = JSON.parse(localStorage.getItem(LOGIN_AGREEMENT_STORAGE_KEY) || 'null') as {
+      revision?: string
+      accepted_at?: string
+    } | null
+    agreementAccepted.value = !loginAgreementEnabled.value || stored?.revision === loginAgreementRevision.value
+    agreementAcceptedAt.value = agreementAccepted.value ? stored?.accepted_at || '' : ''
+  } catch {
+    agreementAccepted.value = !loginAgreementEnabled.value
+    agreementAcceptedAt.value = ''
+  }
+  showAgreementModal.value = agreementGateActive.value && loginAgreementMode.value !== 'checkbox'
+}
+
+function acceptLoginAgreement(): void {
+  agreementAcceptedAt.value = new Date().toISOString()
+  if (loginAgreementRevision.value) {
+    localStorage.setItem(LOGIN_AGREEMENT_STORAGE_KEY, JSON.stringify({
+      revision: loginAgreementRevision.value,
+      accepted_at: agreementAcceptedAt.value
+    }))
+  }
+  agreementAccepted.value = true
+  agreementError.value = ''
+  showAgreementModal.value = false
+}
+
+function rejectLoginAgreement(): void {
+  localStorage.removeItem(LOGIN_AGREEMENT_STORAGE_KEY)
+  agreementAccepted.value = false
+  agreementAcceptedAt.value = ''
+  agreementError.value = t('legal.loginAgreementPrompt.registerRequiredWarning')
+  showAgreementModal.value = false
+}
+
 async function handleSubmit() {
   const trimmedEmail = email.value.trim()
   if (!trimmedEmail || password.value.length < 6) {
+    return
+  }
+  if (agreementGateActive.value) {
+    agreementError.value = t('legal.loginAgreementPrompt.registerRequiredWarning')
+    if (loginAgreementMode.value !== 'checkbox') showAgreementModal.value = true
     return
   }
 
@@ -323,7 +408,7 @@ async function handleSubmit() {
   emit('submit', {
     email: trimmedEmail,
     password: password.value,
-    verifyCode: emailVerifyEnabled.value ? verifyCode.value.trim() : '',
+    verifyCode: verifyCode.value.trim(),
     ...((turnstileEnabled.value || aliyunCaptchaEnabled.value) && turnstileToken.value
       ? { turnstileToken: turnstileToken.value }
       : {}),
@@ -333,7 +418,14 @@ async function handleSubmit() {
           tencentCaptchaRandstr: tencentCaptchaRandstr.value
         }
       : {}),
-    invitationCode: invitationCode.value.trim() || undefined
+    invitationCode: invitationCode.value.trim() || undefined,
+    ...(loginAgreementEnabled.value
+      ? {
+          agreementAccepted: agreementAccepted.value,
+          agreementRevision: loginAgreementRevision.value || undefined,
+          agreementAcceptedAt: agreementAcceptedAt.value || undefined
+        }
+      : {})
   })
 
   if (actionCaptchaEnabled.value) {
@@ -349,7 +441,6 @@ onMounted(async () => {
   try {
     const settings = await getPublicSettings()
     invitationCodeEnabled.value = settings.invitation_code_enabled === true
-    emailVerifyEnabled.value = settings.email_verify_enabled !== false
     turnstileEnabled.value = settings.turnstile_enabled === true
     turnstileSiteKey.value = settings.turnstile_site_key || ''
     tencentCaptchaEnabled.value = settings.tencent_captcha_enabled === true
@@ -359,9 +450,9 @@ onMounted(async () => {
     aliyunCaptchaSceneId.value = settings.aliyun_captcha_scene_id || ''
     aliyunCaptchaPrefix.value = settings.aliyun_captcha_prefix || ''
     aliyunCaptchaRegion.value = settings.aliyun_captcha_region || 'cn'
+    applyLoginAgreementSettings(settings)
   } catch {
     invitationCodeEnabled.value = false
-    emailVerifyEnabled.value = true
     turnstileEnabled.value = false
     turnstileSiteKey.value = ''
     tencentCaptchaEnabled.value = false
@@ -371,6 +462,9 @@ onMounted(async () => {
     aliyunCaptchaSceneId.value = ''
     aliyunCaptchaPrefix.value = ''
     aliyunCaptchaRegion.value = 'cn'
+    loginAgreementEnabled.value = true
+    agreementAccepted.value = false
+    agreementError.value = t('legal.loginAgreementPrompt.settingsLoadFailed')
   }
 })
 

@@ -331,6 +331,15 @@ func (s *RateLimitService) CheckErrorPolicy(ctx context.Context, account *Accoun
 // HandleUpstreamError 处理上游错误响应，标记账号状态
 // 返回是否应该停止该账号的调度
 func (s *RateLimitService) HandleUpstreamError(ctx context.Context, account *Account, statusCode int, headers http.Header, responseBody []byte, requestedModel ...string) (shouldDisable bool) {
+	// A long-context entitlement is not an account window. In particular, do
+	// not turn its aggregate (often month-end) reset into a rejected 5h window.
+	if isAnthropicLongContextError(account, statusCode, responseBody) {
+		if !account.IsPoolMode() && account.ShouldHandleErrorCode(statusCode) {
+			s.samplePassiveUsageFromHeaders(ctx, account, headers)
+			s.persistAnthropicExhaustedWindowLimit(ctx, account, headers)
+		}
+		return false
+	}
 	ctx = withTempUnschedulableModel(ctx, requestedModel)
 	// Team 联动熔断必须先于池模式/自定义错误码/临时不可调度的各类早退；
 	// 同请求内与 fastpath 调用点的重复触发由方法内去重吸收。
@@ -1369,6 +1378,17 @@ func (s *RateLimitService) handle429(ctx context.Context, account *Account, head
 		return
 	}
 
+	// A monthly overage/entitlement reset is not an OAuth session window.
+	// Even if a new error message is not recognized, never invent a future
+	// 5h window from an aggregate timestamp outside the weekly horizon.
+	if account.IsAnthropicOAuthOrSetupToken() {
+		if reset, ok := parseAnthropicAggregateReset(headers, time.Now()); ok {
+			resetTimestamp = strconv.FormatInt(reset.Unix(), 10)
+		} else {
+			s.apply429FallbackRateLimit(ctx, account, "anthropic_invalid_aggregate_window")
+			return
+		}
+	}
 	// 解析Unix时间戳
 	ts, err := strconv.ParseInt(resetTimestamp, 10, 64)
 	if err != nil {
@@ -2637,7 +2657,9 @@ const tempUnschedMessageMaxBytes = 2048
 // to fail the current attempt over to another account; the scheduler skips the
 // (account, model) pair via IsSchedulableForModelWithContext until the
 // cooldown expires, instead of re-selecting an account that can never serve
-// the model.
+// the model. A pool-mode account (without custom error codes) still fails the
+// current attempt over, but no cooldown is written: the pool may serve the model
+// again as soon as its members recover, so local state must not lock it out.
 func (s *RateLimitService) HandleUpstreamModelNotFound(ctx context.Context, account *Account, requestedModel string, statusCode int, responseBody []byte) bool {
 	if s == nil || account == nil || s.accountRepo == nil {
 		return false
@@ -2662,6 +2684,18 @@ func (s *RateLimitService) HandleUpstreamModelNotFound(ctx context.Context, acco
 		return false
 	}
 	if shouldSkipCodexPlanGatedImageModelCooldown(ctx, reason, requestedModel, modelKey) {
+		return true
+	}
+	if account.IsPoolMode() && !account.IsCustomErrorCodesEnabled() {
+		// Pool mode only skips the default cooldown. A temporary-unschedulable
+		// rule the admin configured explicitly still applies, matching the
+		// pool-mode branch of HandleUpstreamError.
+		ruleCtx := withTempUnschedulableModel(ctx, []string{requestedModel})
+		if tempUnschedRulesApply(account, statusCode, responseBody, tempUnschedulableModel(ruleCtx, nil)) &&
+			s.tryTempUnschedulable(ruleCtx, account, statusCode, responseBody) {
+			return true
+		}
+		slog.Info("upstream_model_not_found_pool_mode_cooldown_skipped", "account_id", account.ID, "model", modelKey, "reason", reason)
 		return true
 	}
 	resetAt := time.Now().Add(cooldown)

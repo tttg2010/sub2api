@@ -40,6 +40,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/promocodeusage"
 	"github.com/Wei-Shaw/sub2api/ent/proxy"
 	"github.com/Wei-Shaw/sub2api/ent/redeemcode"
+	"github.com/Wei-Shaw/sub2api/ent/registrationagreementacceptance"
 	"github.com/Wei-Shaw/sub2api/ent/securitysecret"
 	"github.com/Wei-Shaw/sub2api/ent/setting"
 	"github.com/Wei-Shaw/sub2api/ent/subscriptionplan"
@@ -64,45 +65,46 @@ const (
 	OpUpdateOne = ent.OpUpdateOne
 
 	// Node types.
-	TypeAPIKey                        = "APIKey"
-	TypeAccount                       = "Account"
-	TypeAccountGroup                  = "AccountGroup"
-	TypeAnnouncement                  = "Announcement"
-	TypeAnnouncementRead              = "AnnouncementRead"
-	TypeAuthIdentity                  = "AuthIdentity"
-	TypeAuthIdentityChannel           = "AuthIdentityChannel"
-	TypeBatchImageEvent               = "BatchImageEvent"
-	TypeBatchImageItem                = "BatchImageItem"
-	TypeBatchImageJob                 = "BatchImageJob"
-	TypeChannelMonitor                = "ChannelMonitor"
-	TypeChannelMonitorDailyRollup     = "ChannelMonitorDailyRollup"
-	TypeChannelMonitorHistory         = "ChannelMonitorHistory"
-	TypeChannelMonitorRequestTemplate = "ChannelMonitorRequestTemplate"
-	TypeCompositeModelRoute           = "CompositeModelRoute"
-	TypeErrorPassthroughRule          = "ErrorPassthroughRule"
-	TypeGroup                         = "Group"
-	TypeIdempotencyRecord             = "IdempotencyRecord"
-	TypeIdentityAdoptionDecision      = "IdentityAdoptionDecision"
-	TypePaymentAuditLog               = "PaymentAuditLog"
-	TypePaymentOrder                  = "PaymentOrder"
-	TypePaymentProviderInstance       = "PaymentProviderInstance"
-	TypePendingAuthSession            = "PendingAuthSession"
-	TypePromoCode                     = "PromoCode"
-	TypePromoCodeUsage                = "PromoCodeUsage"
-	TypeProxy                         = "Proxy"
-	TypeRedeemCode                    = "RedeemCode"
-	TypeSecuritySecret                = "SecuritySecret"
-	TypeSetting                       = "Setting"
-	TypeSubscriptionPlan              = "SubscriptionPlan"
-	TypeTLSFingerprintProfile         = "TLSFingerprintProfile"
-	TypeUsageCleanupTask              = "UsageCleanupTask"
-	TypeUsageLog                      = "UsageLog"
-	TypeUser                          = "User"
-	TypeUserAllowedGroup              = "UserAllowedGroup"
-	TypeUserAttributeDefinition       = "UserAttributeDefinition"
-	TypeUserAttributeValue            = "UserAttributeValue"
-	TypeUserPlatformQuota             = "UserPlatformQuota"
-	TypeUserSubscription              = "UserSubscription"
+	TypeAPIKey                          = "APIKey"
+	TypeAccount                         = "Account"
+	TypeAccountGroup                    = "AccountGroup"
+	TypeAnnouncement                    = "Announcement"
+	TypeAnnouncementRead                = "AnnouncementRead"
+	TypeAuthIdentity                    = "AuthIdentity"
+	TypeAuthIdentityChannel             = "AuthIdentityChannel"
+	TypeBatchImageEvent                 = "BatchImageEvent"
+	TypeBatchImageItem                  = "BatchImageItem"
+	TypeBatchImageJob                   = "BatchImageJob"
+	TypeChannelMonitor                  = "ChannelMonitor"
+	TypeChannelMonitorDailyRollup       = "ChannelMonitorDailyRollup"
+	TypeChannelMonitorHistory           = "ChannelMonitorHistory"
+	TypeChannelMonitorRequestTemplate   = "ChannelMonitorRequestTemplate"
+	TypeCompositeModelRoute             = "CompositeModelRoute"
+	TypeErrorPassthroughRule            = "ErrorPassthroughRule"
+	TypeGroup                           = "Group"
+	TypeIdempotencyRecord               = "IdempotencyRecord"
+	TypeIdentityAdoptionDecision        = "IdentityAdoptionDecision"
+	TypePaymentAuditLog                 = "PaymentAuditLog"
+	TypePaymentOrder                    = "PaymentOrder"
+	TypePaymentProviderInstance         = "PaymentProviderInstance"
+	TypePendingAuthSession              = "PendingAuthSession"
+	TypePromoCode                       = "PromoCode"
+	TypePromoCodeUsage                  = "PromoCodeUsage"
+	TypeProxy                           = "Proxy"
+	TypeRedeemCode                      = "RedeemCode"
+	TypeRegistrationAgreementAcceptance = "RegistrationAgreementAcceptance"
+	TypeSecuritySecret                  = "SecuritySecret"
+	TypeSetting                         = "Setting"
+	TypeSubscriptionPlan                = "SubscriptionPlan"
+	TypeTLSFingerprintProfile           = "TLSFingerprintProfile"
+	TypeUsageCleanupTask                = "UsageCleanupTask"
+	TypeUsageLog                        = "UsageLog"
+	TypeUser                            = "User"
+	TypeUserAllowedGroup                = "UserAllowedGroup"
+	TypeUserAttributeDefinition         = "UserAttributeDefinition"
+	TypeUserAttributeValue              = "UserAttributeValue"
+	TypeUserPlatformQuota               = "UserPlatformQuota"
+	TypeUserSubscription                = "UserSubscription"
 )
 
 // APIKeyMutation represents an operation that mutates the APIKey nodes in the graph.
@@ -40175,6 +40177,659 @@ func (m *RedeemCodeMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown RedeemCode edge %s", name)
 }
 
+// RegistrationAgreementAcceptanceMutation represents an operation that mutates the RegistrationAgreementAcceptance nodes in the graph.
+type RegistrationAgreementAcceptanceMutation struct {
+	config
+	op                 Op
+	typ                string
+	id                 *int64
+	agreement_revision *string
+	accepted_at        *time.Time
+	ip_address         *string
+	user_agent         *string
+	created_at         *time.Time
+	clearedFields      map[string]struct{}
+	user               *int64
+	cleareduser        bool
+	done               bool
+	oldValue           func(context.Context) (*RegistrationAgreementAcceptance, error)
+	predicates         []predicate.RegistrationAgreementAcceptance
+}
+
+var _ ent.Mutation = (*RegistrationAgreementAcceptanceMutation)(nil)
+
+// registrationagreementacceptanceOption allows management of the mutation configuration using functional options.
+type registrationagreementacceptanceOption func(*RegistrationAgreementAcceptanceMutation)
+
+// newRegistrationAgreementAcceptanceMutation creates new mutation for the RegistrationAgreementAcceptance entity.
+func newRegistrationAgreementAcceptanceMutation(c config, op Op, opts ...registrationagreementacceptanceOption) *RegistrationAgreementAcceptanceMutation {
+	m := &RegistrationAgreementAcceptanceMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeRegistrationAgreementAcceptance,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withRegistrationAgreementAcceptanceID sets the ID field of the mutation.
+func withRegistrationAgreementAcceptanceID(id int64) registrationagreementacceptanceOption {
+	return func(m *RegistrationAgreementAcceptanceMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *RegistrationAgreementAcceptance
+		)
+		m.oldValue = func(ctx context.Context) (*RegistrationAgreementAcceptance, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().RegistrationAgreementAcceptance.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withRegistrationAgreementAcceptance sets the old RegistrationAgreementAcceptance of the mutation.
+func withRegistrationAgreementAcceptance(node *RegistrationAgreementAcceptance) registrationagreementacceptanceOption {
+	return func(m *RegistrationAgreementAcceptanceMutation) {
+		m.oldValue = func(context.Context) (*RegistrationAgreementAcceptance, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m RegistrationAgreementAcceptanceMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m RegistrationAgreementAcceptanceMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *RegistrationAgreementAcceptanceMutation) ID() (id int64, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *RegistrationAgreementAcceptanceMutation) IDs(ctx context.Context) ([]int64, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int64{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().RegistrationAgreementAcceptance.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetUserID sets the "user_id" field.
+func (m *RegistrationAgreementAcceptanceMutation) SetUserID(i int64) {
+	m.user = &i
+}
+
+// UserID returns the value of the "user_id" field in the mutation.
+func (m *RegistrationAgreementAcceptanceMutation) UserID() (r int64, exists bool) {
+	v := m.user
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUserID returns the old "user_id" field's value of the RegistrationAgreementAcceptance entity.
+// If the RegistrationAgreementAcceptance object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *RegistrationAgreementAcceptanceMutation) OldUserID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUserID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUserID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUserID: %w", err)
+	}
+	return oldValue.UserID, nil
+}
+
+// ResetUserID resets all changes to the "user_id" field.
+func (m *RegistrationAgreementAcceptanceMutation) ResetUserID() {
+	m.user = nil
+}
+
+// SetAgreementRevision sets the "agreement_revision" field.
+func (m *RegistrationAgreementAcceptanceMutation) SetAgreementRevision(s string) {
+	m.agreement_revision = &s
+}
+
+// AgreementRevision returns the value of the "agreement_revision" field in the mutation.
+func (m *RegistrationAgreementAcceptanceMutation) AgreementRevision() (r string, exists bool) {
+	v := m.agreement_revision
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAgreementRevision returns the old "agreement_revision" field's value of the RegistrationAgreementAcceptance entity.
+// If the RegistrationAgreementAcceptance object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *RegistrationAgreementAcceptanceMutation) OldAgreementRevision(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAgreementRevision is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAgreementRevision requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAgreementRevision: %w", err)
+	}
+	return oldValue.AgreementRevision, nil
+}
+
+// ResetAgreementRevision resets all changes to the "agreement_revision" field.
+func (m *RegistrationAgreementAcceptanceMutation) ResetAgreementRevision() {
+	m.agreement_revision = nil
+}
+
+// SetAcceptedAt sets the "accepted_at" field.
+func (m *RegistrationAgreementAcceptanceMutation) SetAcceptedAt(t time.Time) {
+	m.accepted_at = &t
+}
+
+// AcceptedAt returns the value of the "accepted_at" field in the mutation.
+func (m *RegistrationAgreementAcceptanceMutation) AcceptedAt() (r time.Time, exists bool) {
+	v := m.accepted_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAcceptedAt returns the old "accepted_at" field's value of the RegistrationAgreementAcceptance entity.
+// If the RegistrationAgreementAcceptance object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *RegistrationAgreementAcceptanceMutation) OldAcceptedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAcceptedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAcceptedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAcceptedAt: %w", err)
+	}
+	return oldValue.AcceptedAt, nil
+}
+
+// ResetAcceptedAt resets all changes to the "accepted_at" field.
+func (m *RegistrationAgreementAcceptanceMutation) ResetAcceptedAt() {
+	m.accepted_at = nil
+}
+
+// SetIPAddress sets the "ip_address" field.
+func (m *RegistrationAgreementAcceptanceMutation) SetIPAddress(s string) {
+	m.ip_address = &s
+}
+
+// IPAddress returns the value of the "ip_address" field in the mutation.
+func (m *RegistrationAgreementAcceptanceMutation) IPAddress() (r string, exists bool) {
+	v := m.ip_address
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldIPAddress returns the old "ip_address" field's value of the RegistrationAgreementAcceptance entity.
+// If the RegistrationAgreementAcceptance object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *RegistrationAgreementAcceptanceMutation) OldIPAddress(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldIPAddress is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldIPAddress requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldIPAddress: %w", err)
+	}
+	return oldValue.IPAddress, nil
+}
+
+// ResetIPAddress resets all changes to the "ip_address" field.
+func (m *RegistrationAgreementAcceptanceMutation) ResetIPAddress() {
+	m.ip_address = nil
+}
+
+// SetUserAgent sets the "user_agent" field.
+func (m *RegistrationAgreementAcceptanceMutation) SetUserAgent(s string) {
+	m.user_agent = &s
+}
+
+// UserAgent returns the value of the "user_agent" field in the mutation.
+func (m *RegistrationAgreementAcceptanceMutation) UserAgent() (r string, exists bool) {
+	v := m.user_agent
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUserAgent returns the old "user_agent" field's value of the RegistrationAgreementAcceptance entity.
+// If the RegistrationAgreementAcceptance object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *RegistrationAgreementAcceptanceMutation) OldUserAgent(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUserAgent is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUserAgent requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUserAgent: %w", err)
+	}
+	return oldValue.UserAgent, nil
+}
+
+// ResetUserAgent resets all changes to the "user_agent" field.
+func (m *RegistrationAgreementAcceptanceMutation) ResetUserAgent() {
+	m.user_agent = nil
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *RegistrationAgreementAcceptanceMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *RegistrationAgreementAcceptanceMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the RegistrationAgreementAcceptance entity.
+// If the RegistrationAgreementAcceptance object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *RegistrationAgreementAcceptanceMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *RegistrationAgreementAcceptanceMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// ClearUser clears the "user" edge to the User entity.
+func (m *RegistrationAgreementAcceptanceMutation) ClearUser() {
+	m.cleareduser = true
+	m.clearedFields[registrationagreementacceptance.FieldUserID] = struct{}{}
+}
+
+// UserCleared reports if the "user" edge to the User entity was cleared.
+func (m *RegistrationAgreementAcceptanceMutation) UserCleared() bool {
+	return m.cleareduser
+}
+
+// UserIDs returns the "user" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// UserID instead. It exists only for internal usage by the builders.
+func (m *RegistrationAgreementAcceptanceMutation) UserIDs() (ids []int64) {
+	if id := m.user; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetUser resets all changes to the "user" edge.
+func (m *RegistrationAgreementAcceptanceMutation) ResetUser() {
+	m.user = nil
+	m.cleareduser = false
+}
+
+// Where appends a list predicates to the RegistrationAgreementAcceptanceMutation builder.
+func (m *RegistrationAgreementAcceptanceMutation) Where(ps ...predicate.RegistrationAgreementAcceptance) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the RegistrationAgreementAcceptanceMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *RegistrationAgreementAcceptanceMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.RegistrationAgreementAcceptance, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *RegistrationAgreementAcceptanceMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *RegistrationAgreementAcceptanceMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (RegistrationAgreementAcceptance).
+func (m *RegistrationAgreementAcceptanceMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *RegistrationAgreementAcceptanceMutation) Fields() []string {
+	fields := make([]string, 0, 6)
+	if m.user != nil {
+		fields = append(fields, registrationagreementacceptance.FieldUserID)
+	}
+	if m.agreement_revision != nil {
+		fields = append(fields, registrationagreementacceptance.FieldAgreementRevision)
+	}
+	if m.accepted_at != nil {
+		fields = append(fields, registrationagreementacceptance.FieldAcceptedAt)
+	}
+	if m.ip_address != nil {
+		fields = append(fields, registrationagreementacceptance.FieldIPAddress)
+	}
+	if m.user_agent != nil {
+		fields = append(fields, registrationagreementacceptance.FieldUserAgent)
+	}
+	if m.created_at != nil {
+		fields = append(fields, registrationagreementacceptance.FieldCreatedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *RegistrationAgreementAcceptanceMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case registrationagreementacceptance.FieldUserID:
+		return m.UserID()
+	case registrationagreementacceptance.FieldAgreementRevision:
+		return m.AgreementRevision()
+	case registrationagreementacceptance.FieldAcceptedAt:
+		return m.AcceptedAt()
+	case registrationagreementacceptance.FieldIPAddress:
+		return m.IPAddress()
+	case registrationagreementacceptance.FieldUserAgent:
+		return m.UserAgent()
+	case registrationagreementacceptance.FieldCreatedAt:
+		return m.CreatedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *RegistrationAgreementAcceptanceMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case registrationagreementacceptance.FieldUserID:
+		return m.OldUserID(ctx)
+	case registrationagreementacceptance.FieldAgreementRevision:
+		return m.OldAgreementRevision(ctx)
+	case registrationagreementacceptance.FieldAcceptedAt:
+		return m.OldAcceptedAt(ctx)
+	case registrationagreementacceptance.FieldIPAddress:
+		return m.OldIPAddress(ctx)
+	case registrationagreementacceptance.FieldUserAgent:
+		return m.OldUserAgent(ctx)
+	case registrationagreementacceptance.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown RegistrationAgreementAcceptance field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *RegistrationAgreementAcceptanceMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case registrationagreementacceptance.FieldUserID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUserID(v)
+		return nil
+	case registrationagreementacceptance.FieldAgreementRevision:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAgreementRevision(v)
+		return nil
+	case registrationagreementacceptance.FieldAcceptedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAcceptedAt(v)
+		return nil
+	case registrationagreementacceptance.FieldIPAddress:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetIPAddress(v)
+		return nil
+	case registrationagreementacceptance.FieldUserAgent:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUserAgent(v)
+		return nil
+	case registrationagreementacceptance.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown RegistrationAgreementAcceptance field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *RegistrationAgreementAcceptanceMutation) AddedFields() []string {
+	var fields []string
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *RegistrationAgreementAcceptanceMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *RegistrationAgreementAcceptanceMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	}
+	return fmt.Errorf("unknown RegistrationAgreementAcceptance numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *RegistrationAgreementAcceptanceMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *RegistrationAgreementAcceptanceMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *RegistrationAgreementAcceptanceMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown RegistrationAgreementAcceptance nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *RegistrationAgreementAcceptanceMutation) ResetField(name string) error {
+	switch name {
+	case registrationagreementacceptance.FieldUserID:
+		m.ResetUserID()
+		return nil
+	case registrationagreementacceptance.FieldAgreementRevision:
+		m.ResetAgreementRevision()
+		return nil
+	case registrationagreementacceptance.FieldAcceptedAt:
+		m.ResetAcceptedAt()
+		return nil
+	case registrationagreementacceptance.FieldIPAddress:
+		m.ResetIPAddress()
+		return nil
+	case registrationagreementacceptance.FieldUserAgent:
+		m.ResetUserAgent()
+		return nil
+	case registrationagreementacceptance.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown RegistrationAgreementAcceptance field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *RegistrationAgreementAcceptanceMutation) AddedEdges() []string {
+	edges := make([]string, 0, 1)
+	if m.user != nil {
+		edges = append(edges, registrationagreementacceptance.EdgeUser)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *RegistrationAgreementAcceptanceMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case registrationagreementacceptance.EdgeUser:
+		if id := m.user; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *RegistrationAgreementAcceptanceMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 1)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *RegistrationAgreementAcceptanceMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *RegistrationAgreementAcceptanceMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 1)
+	if m.cleareduser {
+		edges = append(edges, registrationagreementacceptance.EdgeUser)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *RegistrationAgreementAcceptanceMutation) EdgeCleared(name string) bool {
+	switch name {
+	case registrationagreementacceptance.EdgeUser:
+		return m.cleareduser
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *RegistrationAgreementAcceptanceMutation) ClearEdge(name string) error {
+	switch name {
+	case registrationagreementacceptance.EdgeUser:
+		m.ClearUser()
+		return nil
+	}
+	return fmt.Errorf("unknown RegistrationAgreementAcceptance unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *RegistrationAgreementAcceptanceMutation) ResetEdge(name string) error {
+	switch name {
+	case registrationagreementacceptance.EdgeUser:
+		m.ResetUser()
+		return nil
+	}
+	return fmt.Errorf("unknown RegistrationAgreementAcceptance edge %s", name)
+}
+
 // SecuritySecretMutation represents an operation that mutates the SecuritySecret nodes in the graph.
 type SecuritySecretMutation struct {
 	config
@@ -49120,83 +49775,86 @@ func (m *UsageLogMutation) ResetEdge(name string) error {
 // UserMutation represents an operation that mutates the User nodes in the graph.
 type UserMutation struct {
 	config
-	op                            Op
-	typ                           string
-	id                            *int64
-	created_at                    *time.Time
-	updated_at                    *time.Time
-	deleted_at                    *time.Time
-	email                         *string
-	password_hash                 *string
-	role                          *string
-	balance                       *float64
-	addbalance                    *float64
-	frozen_balance                *float64
-	addfrozen_balance             *float64
-	concurrency                   *int
-	addconcurrency                *int
-	status                        *string
-	username                      *string
-	notes                         *string
-	totp_secret_encrypted         *string
-	totp_enabled                  *bool
-	totp_enabled_at               *time.Time
-	signup_source                 *string
-	last_login_at                 *time.Time
-	last_active_at                *time.Time
-	restrict_public_groups        *bool
-	balance_notify_enabled        *bool
-	balance_notify_threshold_type *string
-	balance_notify_threshold      *float64
-	addbalance_notify_threshold   *float64
-	balance_notify_extra_emails   *string
-	total_recharged               *float64
-	addtotal_recharged            *float64
-	rpm_limit                     *int
-	addrpm_limit                  *int
-	clearedFields                 map[string]struct{}
-	api_keys                      map[int64]struct{}
-	removedapi_keys               map[int64]struct{}
-	clearedapi_keys               bool
-	redeem_codes                  map[int64]struct{}
-	removedredeem_codes           map[int64]struct{}
-	clearedredeem_codes           bool
-	subscriptions                 map[int64]struct{}
-	removedsubscriptions          map[int64]struct{}
-	clearedsubscriptions          bool
-	assigned_subscriptions        map[int64]struct{}
-	removedassigned_subscriptions map[int64]struct{}
-	clearedassigned_subscriptions bool
-	announcement_reads            map[int64]struct{}
-	removedannouncement_reads     map[int64]struct{}
-	clearedannouncement_reads     bool
-	allowed_groups                map[int64]struct{}
-	removedallowed_groups         map[int64]struct{}
-	clearedallowed_groups         bool
-	usage_logs                    map[int64]struct{}
-	removedusage_logs             map[int64]struct{}
-	clearedusage_logs             bool
-	attribute_values              map[int64]struct{}
-	removedattribute_values       map[int64]struct{}
-	clearedattribute_values       bool
-	promo_code_usages             map[int64]struct{}
-	removedpromo_code_usages      map[int64]struct{}
-	clearedpromo_code_usages      bool
-	payment_orders                map[int64]struct{}
-	removedpayment_orders         map[int64]struct{}
-	clearedpayment_orders         bool
-	auth_identities               map[int64]struct{}
-	removedauth_identities        map[int64]struct{}
-	clearedauth_identities        bool
-	pending_auth_sessions         map[int64]struct{}
-	removedpending_auth_sessions  map[int64]struct{}
-	clearedpending_auth_sessions  bool
-	platform_quotas               map[int64]struct{}
-	removedplatform_quotas        map[int64]struct{}
-	clearedplatform_quotas        bool
-	done                          bool
-	oldValue                      func(context.Context) (*User, error)
-	predicates                    []predicate.User
+	op                                        Op
+	typ                                       string
+	id                                        *int64
+	created_at                                *time.Time
+	updated_at                                *time.Time
+	deleted_at                                *time.Time
+	email                                     *string
+	password_hash                             *string
+	role                                      *string
+	balance                                   *float64
+	addbalance                                *float64
+	frozen_balance                            *float64
+	addfrozen_balance                         *float64
+	concurrency                               *int
+	addconcurrency                            *int
+	status                                    *string
+	username                                  *string
+	notes                                     *string
+	totp_secret_encrypted                     *string
+	totp_enabled                              *bool
+	totp_enabled_at                           *time.Time
+	signup_source                             *string
+	last_login_at                             *time.Time
+	last_active_at                            *time.Time
+	restrict_public_groups                    *bool
+	balance_notify_enabled                    *bool
+	balance_notify_threshold_type             *string
+	balance_notify_threshold                  *float64
+	addbalance_notify_threshold               *float64
+	balance_notify_extra_emails               *string
+	total_recharged                           *float64
+	addtotal_recharged                        *float64
+	rpm_limit                                 *int
+	addrpm_limit                              *int
+	clearedFields                             map[string]struct{}
+	api_keys                                  map[int64]struct{}
+	removedapi_keys                           map[int64]struct{}
+	clearedapi_keys                           bool
+	redeem_codes                              map[int64]struct{}
+	removedredeem_codes                       map[int64]struct{}
+	clearedredeem_codes                       bool
+	subscriptions                             map[int64]struct{}
+	removedsubscriptions                      map[int64]struct{}
+	clearedsubscriptions                      bool
+	assigned_subscriptions                    map[int64]struct{}
+	removedassigned_subscriptions             map[int64]struct{}
+	clearedassigned_subscriptions             bool
+	announcement_reads                        map[int64]struct{}
+	removedannouncement_reads                 map[int64]struct{}
+	clearedannouncement_reads                 bool
+	allowed_groups                            map[int64]struct{}
+	removedallowed_groups                     map[int64]struct{}
+	clearedallowed_groups                     bool
+	usage_logs                                map[int64]struct{}
+	removedusage_logs                         map[int64]struct{}
+	clearedusage_logs                         bool
+	attribute_values                          map[int64]struct{}
+	removedattribute_values                   map[int64]struct{}
+	clearedattribute_values                   bool
+	promo_code_usages                         map[int64]struct{}
+	removedpromo_code_usages                  map[int64]struct{}
+	clearedpromo_code_usages                  bool
+	payment_orders                            map[int64]struct{}
+	removedpayment_orders                     map[int64]struct{}
+	clearedpayment_orders                     bool
+	auth_identities                           map[int64]struct{}
+	removedauth_identities                    map[int64]struct{}
+	clearedauth_identities                    bool
+	registration_agreement_acceptances        map[int64]struct{}
+	removedregistration_agreement_acceptances map[int64]struct{}
+	clearedregistration_agreement_acceptances bool
+	pending_auth_sessions                     map[int64]struct{}
+	removedpending_auth_sessions              map[int64]struct{}
+	clearedpending_auth_sessions              bool
+	platform_quotas                           map[int64]struct{}
+	removedplatform_quotas                    map[int64]struct{}
+	clearedplatform_quotas                    bool
+	done                                      bool
+	oldValue                                  func(context.Context) (*User, error)
+	predicates                                []predicate.User
 }
 
 var _ ent.Mutation = (*UserMutation)(nil)
@@ -50990,6 +51648,60 @@ func (m *UserMutation) ResetAuthIdentities() {
 	m.removedauth_identities = nil
 }
 
+// AddRegistrationAgreementAcceptanceIDs adds the "registration_agreement_acceptances" edge to the RegistrationAgreementAcceptance entity by ids.
+func (m *UserMutation) AddRegistrationAgreementAcceptanceIDs(ids ...int64) {
+	if m.registration_agreement_acceptances == nil {
+		m.registration_agreement_acceptances = make(map[int64]struct{})
+	}
+	for i := range ids {
+		m.registration_agreement_acceptances[ids[i]] = struct{}{}
+	}
+}
+
+// ClearRegistrationAgreementAcceptances clears the "registration_agreement_acceptances" edge to the RegistrationAgreementAcceptance entity.
+func (m *UserMutation) ClearRegistrationAgreementAcceptances() {
+	m.clearedregistration_agreement_acceptances = true
+}
+
+// RegistrationAgreementAcceptancesCleared reports if the "registration_agreement_acceptances" edge to the RegistrationAgreementAcceptance entity was cleared.
+func (m *UserMutation) RegistrationAgreementAcceptancesCleared() bool {
+	return m.clearedregistration_agreement_acceptances
+}
+
+// RemoveRegistrationAgreementAcceptanceIDs removes the "registration_agreement_acceptances" edge to the RegistrationAgreementAcceptance entity by IDs.
+func (m *UserMutation) RemoveRegistrationAgreementAcceptanceIDs(ids ...int64) {
+	if m.removedregistration_agreement_acceptances == nil {
+		m.removedregistration_agreement_acceptances = make(map[int64]struct{})
+	}
+	for i := range ids {
+		delete(m.registration_agreement_acceptances, ids[i])
+		m.removedregistration_agreement_acceptances[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedRegistrationAgreementAcceptances returns the removed IDs of the "registration_agreement_acceptances" edge to the RegistrationAgreementAcceptance entity.
+func (m *UserMutation) RemovedRegistrationAgreementAcceptancesIDs() (ids []int64) {
+	for id := range m.removedregistration_agreement_acceptances {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// RegistrationAgreementAcceptancesIDs returns the "registration_agreement_acceptances" edge IDs in the mutation.
+func (m *UserMutation) RegistrationAgreementAcceptancesIDs() (ids []int64) {
+	for id := range m.registration_agreement_acceptances {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetRegistrationAgreementAcceptances resets all changes to the "registration_agreement_acceptances" edge.
+func (m *UserMutation) ResetRegistrationAgreementAcceptances() {
+	m.registration_agreement_acceptances = nil
+	m.clearedregistration_agreement_acceptances = false
+	m.removedregistration_agreement_acceptances = nil
+}
+
 // AddPendingAuthSessionIDs adds the "pending_auth_sessions" edge to the PendingAuthSession entity by ids.
 func (m *UserMutation) AddPendingAuthSessionIDs(ids ...int64) {
 	if m.pending_auth_sessions == nil {
@@ -51753,7 +52465,7 @@ func (m *UserMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *UserMutation) AddedEdges() []string {
-	edges := make([]string, 0, 13)
+	edges := make([]string, 0, 14)
 	if m.api_keys != nil {
 		edges = append(edges, user.EdgeAPIKeys)
 	}
@@ -51786,6 +52498,9 @@ func (m *UserMutation) AddedEdges() []string {
 	}
 	if m.auth_identities != nil {
 		edges = append(edges, user.EdgeAuthIdentities)
+	}
+	if m.registration_agreement_acceptances != nil {
+		edges = append(edges, user.EdgeRegistrationAgreementAcceptances)
 	}
 	if m.pending_auth_sessions != nil {
 		edges = append(edges, user.EdgePendingAuthSessions)
@@ -51866,6 +52581,12 @@ func (m *UserMutation) AddedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case user.EdgeRegistrationAgreementAcceptances:
+		ids := make([]ent.Value, 0, len(m.registration_agreement_acceptances))
+		for id := range m.registration_agreement_acceptances {
+			ids = append(ids, id)
+		}
+		return ids
 	case user.EdgePendingAuthSessions:
 		ids := make([]ent.Value, 0, len(m.pending_auth_sessions))
 		for id := range m.pending_auth_sessions {
@@ -51884,7 +52605,7 @@ func (m *UserMutation) AddedIDs(name string) []ent.Value {
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *UserMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 13)
+	edges := make([]string, 0, 14)
 	if m.removedapi_keys != nil {
 		edges = append(edges, user.EdgeAPIKeys)
 	}
@@ -51917,6 +52638,9 @@ func (m *UserMutation) RemovedEdges() []string {
 	}
 	if m.removedauth_identities != nil {
 		edges = append(edges, user.EdgeAuthIdentities)
+	}
+	if m.removedregistration_agreement_acceptances != nil {
+		edges = append(edges, user.EdgeRegistrationAgreementAcceptances)
 	}
 	if m.removedpending_auth_sessions != nil {
 		edges = append(edges, user.EdgePendingAuthSessions)
@@ -51997,6 +52721,12 @@ func (m *UserMutation) RemovedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case user.EdgeRegistrationAgreementAcceptances:
+		ids := make([]ent.Value, 0, len(m.removedregistration_agreement_acceptances))
+		for id := range m.removedregistration_agreement_acceptances {
+			ids = append(ids, id)
+		}
+		return ids
 	case user.EdgePendingAuthSessions:
 		ids := make([]ent.Value, 0, len(m.removedpending_auth_sessions))
 		for id := range m.removedpending_auth_sessions {
@@ -52015,7 +52745,7 @@ func (m *UserMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *UserMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 13)
+	edges := make([]string, 0, 14)
 	if m.clearedapi_keys {
 		edges = append(edges, user.EdgeAPIKeys)
 	}
@@ -52048,6 +52778,9 @@ func (m *UserMutation) ClearedEdges() []string {
 	}
 	if m.clearedauth_identities {
 		edges = append(edges, user.EdgeAuthIdentities)
+	}
+	if m.clearedregistration_agreement_acceptances {
+		edges = append(edges, user.EdgeRegistrationAgreementAcceptances)
 	}
 	if m.clearedpending_auth_sessions {
 		edges = append(edges, user.EdgePendingAuthSessions)
@@ -52084,6 +52817,8 @@ func (m *UserMutation) EdgeCleared(name string) bool {
 		return m.clearedpayment_orders
 	case user.EdgeAuthIdentities:
 		return m.clearedauth_identities
+	case user.EdgeRegistrationAgreementAcceptances:
+		return m.clearedregistration_agreement_acceptances
 	case user.EdgePendingAuthSessions:
 		return m.clearedpending_auth_sessions
 	case user.EdgePlatformQuotas:
@@ -52136,6 +52871,9 @@ func (m *UserMutation) ResetEdge(name string) error {
 		return nil
 	case user.EdgeAuthIdentities:
 		m.ResetAuthIdentities()
+		return nil
+	case user.EdgeRegistrationAgreementAcceptances:
+		m.ResetRegistrationAgreementAcceptances()
 		return nil
 	case user.EdgePendingAuthSessions:
 		m.ResetPendingAuthSessions()

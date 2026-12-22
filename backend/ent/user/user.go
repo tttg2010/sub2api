@@ -87,6 +87,8 @@ const (
 	EdgePaymentOrders = "payment_orders"
 	// EdgeAuthIdentities holds the string denoting the auth_identities edge name in mutations.
 	EdgeAuthIdentities = "auth_identities"
+	// EdgeRegistrationAgreementAcceptances holds the string denoting the registration_agreement_acceptances edge name in mutations.
+	EdgeRegistrationAgreementAcceptances = "registration_agreement_acceptances"
 	// EdgePendingAuthSessions holds the string denoting the pending_auth_sessions edge name in mutations.
 	EdgePendingAuthSessions = "pending_auth_sessions"
 	// EdgePlatformQuotas holds the string denoting the platform_quotas edge name in mutations.
@@ -170,6 +172,13 @@ const (
 	AuthIdentitiesInverseTable = "auth_identities"
 	// AuthIdentitiesColumn is the table column denoting the auth_identities relation/edge.
 	AuthIdentitiesColumn = "user_id"
+	// RegistrationAgreementAcceptancesTable is the table that holds the registration_agreement_acceptances relation/edge.
+	RegistrationAgreementAcceptancesTable = "registration_agreement_acceptances"
+	// RegistrationAgreementAcceptancesInverseTable is the table name for the RegistrationAgreementAcceptance entity.
+	// It exists in this package in order to avoid circular dependency with the "registrationagreementacceptance" package.
+	RegistrationAgreementAcceptancesInverseTable = "registration_agreement_acceptances"
+	// RegistrationAgreementAcceptancesColumn is the table column denoting the registration_agreement_acceptances relation/edge.
+	RegistrationAgreementAcceptancesColumn = "user_id"
 	// PendingAuthSessionsTable is the table that holds the pending_auth_sessions relation/edge.
 	PendingAuthSessionsTable = "pending_auth_sessions"
 	// PendingAuthSessionsInverseTable is the table name for the PendingAuthSession entity.
@@ -584,6 +593,20 @@ func ByAuthIdentities(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
 	}
 }
 
+// ByRegistrationAgreementAcceptancesCount orders the results by registration_agreement_acceptances count.
+func ByRegistrationAgreementAcceptancesCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newRegistrationAgreementAcceptancesStep(), opts...)
+	}
+}
+
+// ByRegistrationAgreementAcceptances orders the results by registration_agreement_acceptances terms.
+func ByRegistrationAgreementAcceptances(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newRegistrationAgreementAcceptancesStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
+
 // ByPendingAuthSessionsCount orders the results by pending_auth_sessions count.
 func ByPendingAuthSessionsCount(opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
@@ -700,6 +723,13 @@ func newAuthIdentitiesStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(AuthIdentitiesInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2M, false, AuthIdentitiesTable, AuthIdentitiesColumn),
+	)
+}
+func newRegistrationAgreementAcceptancesStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(RegistrationAgreementAcceptancesInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, false, RegistrationAgreementAcceptancesTable, RegistrationAgreementAcceptancesColumn),
 	)
 }
 func newPendingAuthSessionsStep() *sqlgraph.Step {

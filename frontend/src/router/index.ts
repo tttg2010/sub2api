@@ -265,6 +265,17 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    // V1.2 代理佣金 · 代理工作台
+    path: '/agent-commission',
+    name: 'AgentCommission',
+    component: () => import('@/views/user/AgentCommissionView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: '代理佣金'
+    }
+  },
+  {
     path: '/available-channels',
     name: 'UserAvailableChannels',
     component: () => import('@/views/user/AvailableChannelsView.vue'),
@@ -369,7 +380,7 @@ const routes: RouteRecordRaw[] = [
       requiresAuth: false,
       requiresAdmin: false,
       title: 'Payment Result',
-      titleKey: 'payment.result.success',
+      titleKey: 'payment.result.title',
       requiresPayment: false
     }
   },
@@ -572,6 +583,48 @@ const routes: RouteRecordRaw[] = [
       descriptionKey: 'admin.announcements.description'
     }
   },
+  // ==================== Support Workbench ====================
+  {
+    path: '/admin/support',
+    redirect: '/admin/support/feedback'
+  },
+  {
+    path: '/admin/support/feedback',
+    name: 'AdminSupportFeedback',
+    component: () => import('@/views/admin/SupportFeedbackView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresSupportStaff: true,
+      title: 'Support · Feedback',
+      titleKey: 'admin.support.feedback.title',
+      descriptionKey: 'admin.support.feedback.description',
+      hideSupport: true
+    }
+  },
+  {
+    path: '/admin/support/feedback/:id',
+    name: 'AdminSupportFeedbackDetail',
+    component: () => import('@/views/admin/SupportFeedbackDetailView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresSupportStaff: true,
+      title: 'Support · Feedback Detail',
+      titleKey: 'admin.support.feedback.detailTitle',
+      hideSupport: true
+    }
+  },
+  {
+    path: '/admin/support/chat',
+    name: 'AdminSupportChat',
+    component: () => import('@/views/admin/SupportChatView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresSupportStaff: true,
+      title: 'Support · Live Chat',
+      titleKey: 'admin.support.chat.title',
+      hideSupport: true
+    }
+  },
   {
     path: '/admin/proxies',
     name: 'AdminProxies',
@@ -696,6 +749,28 @@ const routes: RouteRecordRaw[] = [
       title: 'Affiliate Transfer Records',
       titleKey: 'nav.affiliateTransferRecords',
       descriptionKey: 'admin.affiliates.transfersDescription'
+    }
+  },
+  {
+    // V1.2 代理佣金 · 代理商管理（列表 + 开通 + 详情 + 代建报价）
+    path: '/admin/agent-commission/agents',
+    name: 'AdminAgentCommissionAgents',
+    component: () => import('@/views/admin/AgentCommissionAgentsView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: '代理佣金 · 代理商管理'
+    }
+  },
+  {
+    // V1.2 代理佣金 · 提现受理
+    path: '/admin/agent-commission/withdrawals',
+    name: 'AdminAgentCommissionWithdrawals',
+    component: () => import('@/views/admin/AgentCommissionAdminView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: '代理佣金 · 提现受理'
     }
   },
 
@@ -826,6 +901,8 @@ router.beforeEach(async (to, _from, next) => {
   // Check if route requires authentication
   const requiresAuth = to.meta.requiresAuth !== false // Default to true
   const requiresAdmin = to.meta.requiresAdmin === true
+  // Support-staff routes: accessible to admin OR dedicated 'support' role.
+  const requiresSupportStaff = to.meta.requiresSupportStaff === true
 
   if (to.path === '/setup') {
     try {
@@ -909,6 +986,12 @@ router.beforeEach(async (to, _from, next) => {
   // Check admin requirement
   if (requiresAdmin && !authStore.isAdmin) {
     // User is authenticated but not admin, redirect to user dashboard
+    next('/dashboard')
+    return
+  }
+
+  // Support-staff requirement (admin OR 'support' role)
+  if (requiresSupportStaff && !authStore.isSupportStaff) {
     next('/dashboard')
     return
   }

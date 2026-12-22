@@ -1,6 +1,26 @@
 <template>
   <AppLayout>
     <div class="space-y-4">
+      <div class="flex space-x-1 rounded-xl bg-gray-100 p-1 dark:bg-dark-800" role="tablist" :aria-label="t('payment.orders.title')">
+        <button
+          class="flex-1 rounded-lg px-4 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+          :class="currentOrderTab === 'regular' ? 'bg-white text-gray-900 shadow dark:bg-dark-700 dark:text-white' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'"
+          type="button"
+          role="tab"
+          :aria-selected="currentOrderTab === 'regular'"
+          @click="switchOrderTab('regular')"
+        >{{ t('payment.orders.regularTab') }}</button>
+        <button
+          class="flex-1 rounded-lg px-4 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+          :class="currentOrderTab === 'gate-usdt' ? 'bg-white text-gray-900 shadow dark:bg-dark-700 dark:text-white' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'"
+          type="button"
+          role="tab"
+          :aria-selected="currentOrderTab === 'gate-usdt'"
+          @click="switchOrderTab('gate-usdt')"
+        >{{ t('payment.orders.gateUsdtTab') }}</button>
+      </div>
+
+      <template v-if="currentOrderTab === 'regular'">
       <!-- Filters -->
       <div class="card p-4">
         <div class="flex flex-wrap items-center gap-3">
@@ -39,6 +59,31 @@
         @update:page="handlePageChange"
         @update:pageSize="handlePageSizeChange"
       />
+      </template>
+
+      <template v-else>
+        <div class="card p-4">
+          <div class="flex flex-wrap items-center gap-3">
+            <Select v-model="gateStatusFilter" :options="gateStatusFilters" class="w-44" @change="handleGatePageChange(1)" />
+            <div class="flex flex-1 items-center justify-end gap-2">
+              <button @click="fetchGateOrders" :disabled="gateLoading" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500" :title="t('common.refresh')">
+                <Icon name="refresh" size="md" :class="gateLoading ? 'animate-spin' : ''" />
+              </button>
+              <button class="btn btn-primary" type="button" @click="router.push('/purchase?tab=gate-usdt')">{{ t('payment.result.backToRecharge') }}</button>
+            </div>
+          </div>
+        </div>
+        <GateUSDTOrderTable :orders="gateOrders" :loading="gateLoading" />
+        <Pagination
+          v-if="gatePagination.total > 0"
+          :page="gatePagination.page"
+          :total="gatePagination.total"
+          :page-size="gatePagination.page_size"
+          :page-size-options="[10, 20, 50, 100]"
+          @update:page="handleGatePageChange"
+          @update:pageSize="handleGatePageSizeChange"
+        />
+      </template>
     </div>
 
     <!-- Cancel Confirm Dialog -->
@@ -86,14 +131,16 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '@/stores'
 import { paymentAPI } from '@/api/payment'
+import { gateUsdtAPI } from '@/api/gateUsdt'
 import { extractI18nErrorMessage } from '@/utils/apiError'
-import type { PaymentOrder } from '@/types/payment'
+import type { GateUSDTOrder, PaymentOrder } from '@/types/payment'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
 import OrderTable from '@/components/payment/OrderTable.vue'
+import GateUSDTOrderTable from '@/components/payment/GateUSDTOrderTable.vue'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -108,6 +155,11 @@ const cancelTargetId = ref<number | null>(null)
 const refundTarget = ref<PaymentOrder | null>(null)
 const refundReason = ref('')
 const pagination = reactive({ page: 1, page_size: 20, total: 0 })
+const currentOrderTab = ref<'regular' | 'gate-usdt'>('regular')
+const gateLoading = ref(false)
+const gateOrders = ref<GateUSDTOrder[]>([])
+const gateStatusFilter = ref('')
+const gatePagination = reactive({ page: 1, page_size: 20, total: 0 })
 
 const statusFilters = computed(() => [
   { value: '', label: t('common.all') },
@@ -115,6 +167,14 @@ const statusFilters = computed(() => [
   { value: 'COMPLETED', label: t('payment.status.completed') },
   { value: 'FAILED', label: t('payment.status.failed') },
   { value: 'REFUNDED', label: t('payment.status.refunded') },
+])
+
+const gateStatusFilters = computed(() => [
+  { value: '', label: t('common.all') },
+  { value: 'PENDING', label: t('payment.gateUsdtOrders.statuses.pending') },
+  { value: 'COMPLETED', label: t('payment.gateUsdtOrders.statuses.completed') },
+  { value: 'EXPIRED', label: t('payment.gateUsdtOrders.statuses.expired') },
+  { value: 'REVIEW', label: t('payment.gateUsdtOrders.statuses.review') },
 ])
 
 async function fetchOrders() {
@@ -136,6 +196,37 @@ async function fetchOrders() {
 
 function handlePageChange(page: number) { pagination.page = page; fetchOrders() }
 function handlePageSizeChange(size: number) { pagination.page_size = size; pagination.page = 1; fetchOrders() }
+
+function switchOrderTab(tab: 'regular' | 'gate-usdt') {
+  currentOrderTab.value = tab
+  if (tab === 'gate-usdt') void fetchGateOrders()
+}
+
+let gateRequest = 0
+async function fetchGateOrders() {
+  const request = ++gateRequest
+  gateLoading.value = true
+  try {
+    const res = await gateUsdtAPI.getMyOrders({
+      page: gatePagination.page,
+      page_size: gatePagination.page_size,
+      status: gateStatusFilter.value || undefined,
+    })
+    if (request !== gateRequest) return
+    gateOrders.value = res.data.items || []
+    gatePagination.total = res.data.total || 0
+  } catch (err: unknown) {
+    if (request !== gateRequest) return
+    gateOrders.value = []
+    gatePagination.total = 0
+    appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
+  } finally {
+    if (request === gateRequest) gateLoading.value = false
+  }
+}
+
+function handleGatePageChange(page: number) { gatePagination.page = page; void fetchGateOrders() }
+function handleGatePageSizeChange(size: number) { gatePagination.page_size = size; gatePagination.page = 1; void fetchGateOrders() }
 
 function handleCancel(orderId: number) { cancelTargetId.value = orderId }
 

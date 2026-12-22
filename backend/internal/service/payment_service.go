@@ -39,8 +39,6 @@ const (
 const (
 	// defaultMaxPendingOrders and defaultOrderTimeoutMin are defined in
 	// payment_config_service.go alongside other payment configuration defaults.
-	paymentGraceMinutes = 5
-
 	defaultPageSize    = 20
 	maxPageSize        = 100
 	topUsersLimit      = 10
@@ -188,6 +186,7 @@ type TopUsersByCurrency map[string][]TopUserStat
 // --- Service ---
 
 type PaymentService struct {
+	gateUSDT                 *gateUSDTRuntime
 	providerMu               sync.Mutex
 	providersLoaded          bool
 	entClient                *dbent.Client

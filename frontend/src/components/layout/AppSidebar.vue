@@ -31,8 +31,8 @@
 
     <!-- Navigation -->
     <nav ref="sidebarNavRef" class="sidebar-nav scrollbar-hide">
-      <!-- Admin View: Admin menu first, then personal menu -->
-      <template v-if="isAdmin">
+      <!-- Admin View: Admin menu first, then personal menu (also shown to 'support' role) -->
+      <template v-if="showAdminShell">
         <!-- Admin Section -->
         <div class="sidebar-section">
           <template v-for="item in adminNavItems" :key="item.path">
@@ -249,10 +249,17 @@ const { canUseBatchImage, refreshBatchImageAccess } = useBatchImageAccess()
 const sidebarCollapsed = computed(() => appStore.sidebarCollapsed)
 const mobileOpen = computed(() => appStore.mobileOpen)
 const isAdmin = computed(() => authStore.isAdmin)
+// 'support' role gets the admin-shell layout too, but only sees the Support section.
+const isSupportOnly = computed(() => authStore.user?.role === 'support')
+const showAdminShell = computed(() => isAdmin.value || isSupportOnly.value)
 const sidebarNavRef = ref<HTMLElement | null>(null)
 const isDark = ref(document.documentElement.classList.contains('dark'))
 
-const homePath = computed(() => (isAdmin.value ? '/admin/dashboard' : '/dashboard'))
+const homePath = computed(() => {
+  if (isAdmin.value) return '/admin/dashboard'
+  if (isSupportOnly.value) return '/admin/support/feedback'
+  return '/dashboard'
+})
 
 // Per-group expand/collapse overrides. A group with no entry follows the
 // automatic behavior (expanded while the active route is one of its children);
@@ -485,6 +492,10 @@ const MCPIcon = {
   render: () => h(Icon, { name: 'mcp' })
 }
 
+const SupportIcon = {
+  render: () => h(Icon, { name: 'chatBubble' })
+}
+
 const BellIcon = {
   render: () =>
     h(
@@ -710,6 +721,7 @@ const purchaseNavLabel = computed(() => {
   }
 })
 const flagAffiliate = makeSidebarFlag(FeatureFlags.affiliate)
+const flagAgentCommission = makeSidebarFlag(FeatureFlags.agentCommission)
 const flagRiskControl = makeSidebarFlag(FeatureFlags.riskControl)
 const flagPluginManagement = makeSidebarFlag(FeatureFlags.pluginManagement)
 const flagMCP = makeSidebarFlag(FeatureFlags.mcp)
@@ -738,6 +750,8 @@ function buildSelfNavItems(withDashboard: boolean): NavItem[] {
     { path: '/orders', label: t('nav.myOrders'), icon: OrderListIcon, hideInSimpleMode: true, featureFlag: flagPayment },
     { path: '/redeem', label: t('nav.redeem'), icon: GiftIcon, hideInSimpleMode: true },
     { path: '/affiliate', label: t('nav.affiliate'), icon: UsersIcon, hideInSimpleMode: true, featureFlag: flagAffiliate },
+    // V1.2 代理佣金（代理工作台）
+    { path: '/agent-commission', label: '代理佣金', icon: UsersIcon, hideInSimpleMode: true, featureFlag: flagAgentCommission },
     { path: '/profile', label: t('nav.profile'), icon: UserIcon },
     { path: '/settings/mcp', label: t('mcp.title'), icon: MCPIcon, featureFlag: flagMCP },
     ...customMenuItemsForUser.value.map((item): NavItem => ({
@@ -801,6 +815,16 @@ const adminNavItems = computed((): NavItem[] => {
     { path: '/admin/accounts', label: t('nav.accounts'), icon: GlobeIcon },
     { path: '/admin/plugins', label: t('nav.plugins'), icon: PluginIcon, featureFlag: flagPluginManagement },
     { path: '/admin/announcements', label: t('nav.announcements'), icon: BellIcon },
+    {
+      path: '/admin/support',
+      label: t('nav.supportWorkbench'),
+      icon: SupportIcon,
+      expandOnly: true,
+      children: [
+        { path: '/admin/support/feedback', label: t('nav.supportFeedback'), icon: SupportIcon },
+        { path: '/admin/support/chat', label: t('nav.supportChat'), icon: SupportIcon },
+      ],
+    },
     { path: '/admin/proxies', label: t('nav.proxies'), icon: ServerIcon },
     {
       path: '/admin/security-audit',
@@ -828,6 +852,19 @@ const adminNavItems = computed((): NavItem[] => {
         { path: '/admin/affiliates/transfers', label: t('nav.affiliateTransferRecords'), icon: CreditCardIcon },
       ],
     },
+    // V1.2 代理佣金 · 管理端
+    {
+      path: '/admin/agent-commission',
+      label: '代理佣金',
+      icon: UsersIcon,
+      hideInSimpleMode: true,
+      expandOnly: true,
+      featureFlag: flagAgentCommission,
+      children: [
+        { path: '/admin/agent-commission/agents', label: '代理商管理', icon: UsersIcon },
+        { path: '/admin/agent-commission/withdrawals', label: '提现受理', icon: CreditCardIcon },
+      ],
+    },
     {
       path: '/admin/orders',
       label: t('nav.orderManagement'),
@@ -846,6 +883,11 @@ const adminNavItems = computed((): NavItem[] => {
   ]
 
   const visible = applyFeatureFlags(baseItems)
+
+  // 'support' role sees ONLY the Support Workbench entry in the admin section.
+  if (isSupportOnly.value) {
+    return visible.filter((it) => it.path.startsWith('/admin/support'))
+  }
 
   // 简单模式下，在系统设置前插入 API密钥
   if (authStore.isSimpleMode) {

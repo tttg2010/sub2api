@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import OAuthCallbackView from '@/views/auth/OAuthCallbackView.vue'
 
@@ -12,6 +12,7 @@ const {
   copyToClipboardMock,
   exchangePendingOAuthCompletionMock,
   apiPostMock,
+  getPublicSettingsMock,
 } = vi.hoisted(() => ({
   routeState: {
     path: '/auth/callback',
@@ -30,6 +31,7 @@ const {
   copyToClipboardMock: vi.fn(),
   exchangePendingOAuthCompletionMock: vi.fn(),
   apiPostMock: vi.fn(),
+  getPublicSettingsMock: vi.fn(),
 }))
 
 vi.mock('vue-router', () => ({
@@ -66,6 +68,7 @@ vi.mock('@/api/auth', async () => {
   return {
     ...actual,
     exchangePendingOAuthCompletion: (...args: any[]) => exchangePendingOAuthCompletionMock(...args),
+    getPublicSettings: (...args: any[]) => getPublicSettingsMock(...args),
     persistOAuthTokenContext: vi.fn(),
   }
 })
@@ -95,6 +98,8 @@ describe('OAuthCallbackView', () => {
     copyToClipboardMock.mockReset()
     exchangePendingOAuthCompletionMock.mockReset()
     apiPostMock.mockReset()
+    getPublicSettingsMock.mockReset()
+    getPublicSettingsMock.mockResolvedValue({ login_agreement_enabled: false, login_agreement_documents: [] })
     window.sessionStorage.clear()
   })
 
@@ -173,6 +178,7 @@ describe('OAuthCallbackView', () => {
 
     const wrapper = mount(OAuthCallbackView)
     await vi.dynamicImportSettled()
+    await flushPromises()
     const passwordInputs = wrapper.findAll('input[type="password"]')
     await passwordInputs[0].setValue('secret-123')
     await passwordInputs[1].setValue('secret-123')
@@ -205,6 +211,7 @@ describe('OAuthCallbackView', () => {
 
     const wrapper = mount(OAuthCallbackView)
     await vi.dynamicImportSettled()
+    await flushPromises()
 
     const emailInput = wrapper.find('input[type="email"]')
     expect(emailInput.exists()).toBe(true)
@@ -222,5 +229,54 @@ describe('OAuthCallbackView', () => {
     })
     expect(apiPostMock.mock.calls[0][1]).not.toHaveProperty('email')
     expect(setTokenMock).toHaveBeenCalledWith('token-2')
+  })
+
+  it('requires registration agreement before completing google oauth registration', async () => {
+    routeState.path = '/auth/oauth/callback'
+    exchangePendingOAuthCompletionMock.mockResolvedValue({
+      error: 'registration_completion_required',
+      provider: 'google',
+      redirect: '/dashboard',
+      resolved_email: 'new@example.com',
+      invitation_required: false,
+    })
+    getPublicSettingsMock.mockResolvedValue({
+      login_agreement_enabled: true,
+      login_agreement_mode: 'checkbox',
+      login_agreement_updated_at: '2026-12-17',
+      login_agreement_revision: 'rev-123',
+      login_agreement_documents: [{ id: 'user-agreement', title: 'MantAPI 用户注册及平台服务协议 V1.1', content_md: '' }],
+    })
+    apiPostMock.mockResolvedValue({ data: { access_token: 'token-3' } })
+
+    const wrapper = mount(OAuthCallbackView, {
+      global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } },
+    })
+    await vi.dynamicImportSettled()
+    await flushPromises()
+
+    const passwordInputs = wrapper.findAll('input[type="password"]')
+    await passwordInputs[0].setValue('secret-789')
+    await passwordInputs[1].setValue('secret-789')
+
+    const submit = wrapper.findAll('button').find((b) => b.text().includes('auth.oidc.completeRegistration'))!
+    expect(submit.attributes('disabled')).toBeDefined()
+    await submit.trigger('click')
+    expect(apiPostMock).not.toHaveBeenCalled()
+
+    await wrapper.find('#login-agreement-consent').setValue(true)
+    expect(submit.attributes('disabled')).toBeUndefined()
+    await submit.trigger('click')
+
+    expect(apiPostMock).toHaveBeenCalledTimes(1)
+    const [url, payload] = apiPostMock.mock.calls[0]
+    expect(url).toBe('/auth/oauth/google/complete-registration')
+    expect(payload).toMatchObject({
+      password: 'secret-789',
+      agreement_accepted: true,
+      agreement_revision: 'rev-123',
+    })
+    expect(typeof payload.agreement_accepted_at).toBe('string')
+    expect(setTokenMock).toHaveBeenCalledWith('token-3')
   })
 })

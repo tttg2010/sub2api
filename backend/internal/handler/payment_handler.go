@@ -117,6 +117,11 @@ func (h *PaymentHandler) GetCheckoutInfo(c *gin.Context) {
 			return
 		}
 	}
+	gateUSDTEnabled := false
+	var gateUSDTMin, gateUSDTMax int64
+	if h.paymentService != nil {
+		gateUSDTEnabled, gateUSDTMin, gateUSDTMax = h.paymentService.GateUSDTLimits(cfg)
+	}
 
 	// Fetch plans with group info
 	plans, _ := h.configService.ListPlansForSale(ctx)
@@ -157,6 +162,9 @@ func (h *PaymentHandler) GetCheckoutInfo(c *gin.Context) {
 		StripePublishableKey:          cfg.StripePublishableKey,
 		AlipayForceQRCode:             cfg.AlipayForceQRCode,
 		AlipayMobilePrecreateDeepLink: alipayMobilePrecreateDeepLink,
+		GateUSDTEnabled:               gateUSDTEnabled,
+		GateUSDTMin:                   gateUSDTMin,
+		GateUSDTMax:                   gateUSDTMax,
 	})
 }
 
@@ -177,6 +185,9 @@ type checkoutInfoResponse struct {
 	StripePublishableKey          string                          `json:"stripe_publishable_key"`
 	AlipayForceQRCode             bool                            `json:"alipay_force_qrcode"`
 	AlipayMobilePrecreateDeepLink bool                            `json:"alipay_mobile_precreate_deep_link"`
+	GateUSDTEnabled               bool                            `json:"gate_usdt_enabled"`
+	GateUSDTMin                   int64                           `json:"gate_usdt_min"`
+	GateUSDTMax                   int64                           `json:"gate_usdt_max"`
 }
 
 type checkoutPlan struct {

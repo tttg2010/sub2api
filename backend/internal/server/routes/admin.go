@@ -130,8 +130,39 @@ func RegisterAdminRoutes(
 		// 邀请返利（专属用户管理）
 		registerAffiliateRoutes(admin, h)
 
+		// V1.2 代理佣金
+		registerAgentCommissionAdminRoutes(admin, h)
+
 		// 操作审计日志
 		registerAuditLogRoutes(admin, h, stepUpAuth)
+	}
+}
+
+// registerAgentCommissionAdminRoutes 挂载 V1.2 代理佣金管理端路由。
+// 代理档案、报价、客户、日账、提现受理/状态流转均在此分组下。
+// 提现相关动作与受理分离，由状态机驱动；路由本身不含资金写入逻辑。
+func registerAgentCommissionAdminRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
+	root := admin.Group("/agent-commission")
+	{
+		agents := root.Group("/agents")
+		{
+			agents.POST("", h.Admin.AgentCommission.CreateAgent)
+			agents.GET("", h.Admin.AgentCommission.ListAgents)
+			agents.GET("/:id", h.Admin.AgentCommission.GetAgent)
+			agents.PATCH("/:id/status", h.Admin.AgentCommission.UpdateAgentStatus)
+			agents.POST("/:id/offers", h.Admin.AgentCommission.CreateOffer)
+			agents.GET("/:id/offers", h.Admin.AgentCommission.ListOffers)
+			agents.DELETE("/:id/offers/:offer_id", h.Admin.AgentCommission.RevokeOffer)
+			agents.GET("/:id/customers", h.Admin.AgentCommission.ListAgentCustomers)
+			agents.GET("/:id/statements", h.Admin.AgentCommission.ListAgentStatements)
+		}
+		withdrawals := root.Group("/withdrawals")
+		{
+			withdrawals.POST("", h.Admin.AgentCommission.RegisterWithdrawal)
+			withdrawals.GET("", h.Admin.AgentCommission.ListWithdrawals)
+			withdrawals.GET("/:id/events", h.Admin.AgentCommission.GetWithdrawalEvents)
+			withdrawals.POST("/:id/transition", h.Admin.AgentCommission.TransitionWithdrawal)
+		}
 	}
 }
 
@@ -174,6 +205,7 @@ func registerContentModerationRoutes(admin *gin.RouterGroup, h *handler.Handlers
 	{
 		risk.GET("/config", h.Admin.ContentModeration.GetConfig)
 		risk.PUT("/config", h.Admin.ContentModeration.UpdateConfig)
+		risk.GET("/accounts/search", h.Admin.ContentModeration.SearchAccounts)
 		risk.POST("/api-keys/test", h.Admin.ContentModeration.TestAPIKeys)
 		risk.GET("/status", h.Admin.ContentModeration.GetStatus)
 		risk.GET("/logs", h.Admin.ContentModeration.ListLogs)

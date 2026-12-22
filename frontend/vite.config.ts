@@ -154,6 +154,21 @@ export default defineConfig(({ mode }) => {
       host: '0.0.0.0',
       port: devPort,
       proxy: {
+        // Support system — route to local mock (docs/support/mock-server.mjs)
+        // when SUPPORT_MOCK_URL is set, else fall through to real backend.
+        // Vite matches the FIRST matching key, so these must precede '/api'.
+        ...(process.env.SUPPORT_MOCK_URL
+          ? {
+              '/api/support': {
+                target: process.env.SUPPORT_MOCK_URL,
+                changeOrigin: true
+              },
+              '/api/admin/support': {
+                target: process.env.SUPPORT_MOCK_URL,
+                changeOrigin: true
+              }
+            }
+          : {}),
         '/api': {
           target: backendUrl,
           changeOrigin: true
