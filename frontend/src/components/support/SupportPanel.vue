@@ -86,8 +86,8 @@ const subtitle = computed(() => {
   if (activeTab.value === 'chat') {
     if (!supportStore.agentStatus) return t('support.chat.connecting')
     return supportStore.agentStatus.online
-      ? t('support.chat.online', { n: supportStore.agentStatus.avg_wait_minutes })
-      : t('support.chat.offline', { hours: supportStore.agentStatus.business_hours })
+      ? t('support.chat.online')
+      : t('support.chat.offline')
   }
   return t('support.feedback.subtitle')
 })

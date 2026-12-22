@@ -60,7 +60,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAdminSupportChatStore } from '@/stores/adminSupportChat'
 import { useAppStore } from '@/stores/app'
@@ -165,6 +165,16 @@ async function onTransferSubmit(toStaffId: number) {
     transferSessionId.value = null
   }
 }
+
+// 重连后补拉断线期间的会话和消息
+watch(
+  () => chat.status.value,
+  async (value, previous) => {
+    if (value !== 'open' || previous === 'idle') return
+    await chatStore.refreshList()
+    if (chatStore.currentSessionId) await chatStore.selectSession(chatStore.currentSessionId)
+  }
+)
 
 onMounted(async () => {
   await chatStore.refreshList()

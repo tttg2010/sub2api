@@ -70,6 +70,7 @@ type Handlers struct {
 	ModelPlaza       *ModelPlazaHandler
 	AsyncImage       *AsyncImageHandler
 	BatchImage       *BatchImageHandler
+	Support          *SupportHandler
 	AgentCommission  *AgentCommissionUserHandler // V1.2 代理佣金（代理端只读 + 创建报价）
 }
 

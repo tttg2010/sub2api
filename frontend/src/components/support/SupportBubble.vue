@@ -1,6 +1,6 @@
 <template>
   <!-- Floating bubble + panel shell -->
-  <div class="pointer-events-none fixed inset-0 z-[9998]" aria-live="polite">
+  <div class="pointer-events-none fixed inset-0 z-[9998] support-bubble-root" data-support-widget aria-live="polite">
     <!-- Panel -->
     <Transition
       enter-active-class="transition ease-out duration-200"
@@ -12,12 +12,13 @@
     >
       <div
         v-if="supportStore.open"
-        class="pointer-events-auto fixed bottom-24 right-5 sm:right-6 origin-bottom-right
+        class="pointer-events-auto fixed right-5 sm:right-6 origin-bottom-right
                w-[calc(100vw-2.5rem)] sm:w-[380px] max-w-[380px]
                h-[80vh] sm:h-[600px] max-h-[640px]
                rounded-2xl bg-white dark:bg-dark-900 shadow-2xl
                border border-slate-200 dark:border-dark-700
                flex flex-col overflow-hidden"
+        :style="{ bottom: (24 + liftPx) + 'px' }"
         role="dialog"
         aria-modal="false"
         :aria-label="t('support.title')"
@@ -26,15 +27,17 @@
       </div>
     </Transition>
 
-    <!-- Bubble -->
+    <!-- Bubble: expanded form (full 56px) -->
     <button
+      v-if="expanded"
       type="button"
-      class="pointer-events-auto group fixed bottom-5 right-5 sm:bottom-6 sm:right-6
+      class="pointer-events-auto group fixed right-5 sm:right-6
              h-14 w-14 rounded-full shadow-xl
              bg-gradient-to-br from-primary-500 to-primary-700
              text-white grid place-items-center
-             hover:scale-105 active:scale-95 transition-transform
+             hover:scale-105 active:scale-95 transition-all duration-200
              focus:outline-none focus-visible:ring-4 focus-visible:ring-primary-500/30"
+      :style="{ bottom: (20 + liftPx) + 'px' }"
       :aria-label="t('support.toggle')"
       @click="toggle"
     >
@@ -81,12 +84,31 @@
         {{ supportStore.totalUnread > 99 ? '99+' : supportStore.totalUnread }}
       </span>
     </button>
+
+    <!-- Bubble: collapsed thin tab (default idle state, non-obtrusive) -->
+    <button
+      v-else
+      type="button"
+      class="pointer-events-auto fixed right-5 sm:right-6
+             h-1.5 w-12 rounded-t-full
+             bg-gradient-to-r from-primary-400 to-primary-600
+             shadow-[0_-2px_8px_rgba(20,184,166,0.35)]
+             hover:h-2 transition-all duration-200
+             focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30"
+      :style="{ bottom: liftPx + 'px' }"
+      :aria-label="t('support.toggle')"
+      :title="t('support.cta')"
+      @click="toggle"
+      @focus="hovered = true"
+      @blur="hovered = false"
+    ></button>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
 import { useSupportStore } from '@/stores/support'
 import { useAuthStore } from '@/stores/auth'
 import Icon from '@/components/icons/Icon.vue'
@@ -95,14 +117,138 @@ import SupportPanel from './SupportPanel.vue'
 const { t } = useI18n()
 const supportStore = useSupportStore()
 const authStore = useAuthStore()
+const route = useRoute()
+
+// Hover state for the bottom-right 128×128 hot-zone.
+const hovered = ref(false)
+
+// --- Auto-lift: detect any interactive element in the bottom-right 240×240
+// viewport corner; if so, lift the bubble above it so it never covers a
+// submit button, pagination arrow, or toolbar action.
+const liftPx = ref(0)
+const FOOTPRINT_WIDTH = 84 // 气泡占用的右侧列宽
+const FOOTPRINT_HEIGHT = 84
+const HOVER_ZONE = 96
+const MIN_LIFT_INTERVAL_MS = 180
+const OBSTACLE_SELECTOR =
+  'button, a[href], input:not([type="hidden"]), select, textarea, [role="button"], [data-support-avoid]'
+
+let lastRunAt = 0
+let scheduled = false
+
+function scheduleMeasure(immediate = false) {
+  const now = Date.now()
+  if (immediate || now - lastRunAt >= MIN_LIFT_INTERVAL_MS) {
+    lastRunAt = now
+    measure()
+    return
+  }
+  if (!scheduled) {
+    scheduled = true
+    setTimeout(() => {
+      scheduled = false
+      lastRunAt = Date.now()
+      measure()
+    }, MIN_LIFT_INTERVAL_MS - (now - lastRunAt))
+  }
+}
+
+function obstacleRects(): DOMRect[] {
+  const left = window.innerWidth - FOOTPRINT_WIDTH
+  const rects: DOMRect[] = []
+  for (const el of document.querySelectorAll<HTMLElement>(OBSTACLE_SELECTOR)) {
+    const r = el.getBoundingClientRect()
+    // 先做几何过滤，只对落在右侧列内的元素读取样式
+    if (r.width < 4 || r.height < 4 || r.height > 200 || r.right <= left) continue
+    if (r.bottom <= 0 || r.top >= window.innerHeight) continue
+    if (el.closest('[data-support-widget]')) continue
+    const style = window.getComputedStyle(el)
+    if (style.visibility === 'hidden' || style.pointerEvents === 'none') continue
+    rects.push(r)
+  }
+  return rects.sort((a, b) => b.bottom - a.bottom)
+}
+
+// 从底部向上找第一段没有可点控件的空位。
+function measure() {
+  if (supportStore.open) {
+    liftPx.value = 0
+    return
+  }
+  const vh = window.innerHeight
+  let lift = 0
+  for (const r of obstacleRects()) {
+    const bottom = vh - lift
+    if (r.top < bottom && r.bottom > bottom - FOOTPRINT_HEIGHT) lift = vh - r.top + 4
+  }
+  liftPx.value = Math.min(lift, Math.max(0, vh - 160))
+}
+
+function onPointerMove(ev: MouseEvent) {
+  const bottom = window.innerHeight - liftPx.value
+  hovered.value =
+    ev.clientX >= window.innerWidth - HOVER_ZONE &&
+    ev.clientY <= bottom &&
+    ev.clientY >= bottom - HOVER_ZONE
+}
+
+// Expanded = full 56px bubble. Shown when:
+//   • panel is open (so the user has the close affordance), OR
+//   • hovering near bottom-right, OR
+//   • there is unread content worth announcing.
+const expanded = computed(() => {
+  return (
+    supportStore.open ||
+    hovered.value ||
+    supportStore.totalUnread > 0
+  )
+})
 
 function toggle() {
   supportStore.togglePanel()
 }
 
+// --- Lifecycle wiring ---
+let observer: MutationObserver | null = null
+let scrollListener: (() => void) | null = null
+let resizeListener: (() => void) | null = null
+
 onMounted(() => {
   supportStore.refreshAgentStatus()
+  scheduleMeasure(true)
+
+  // Re-measure on DOM changes anywhere in body (child additions/removals).
+  observer = new MutationObserver(() => scheduleMeasure())
+  observer.observe(document.body, { childList: true, subtree: true })
+
+  scrollListener = () => scheduleMeasure()
+  resizeListener = () => scheduleMeasure(true)
+  window.addEventListener('scroll', scrollListener, { passive: true, capture: true })
+  window.addEventListener('resize', resizeListener)
+
+  window.addEventListener('keydown', onKeydown)
+  window.addEventListener('mousemove', onPointerMove, { passive: true })
 })
+
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  if (scrollListener) window.removeEventListener('scroll', scrollListener, { capture: true } as any)
+  if (resizeListener) window.removeEventListener('resize', resizeListener)
+  window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('mousemove', onPointerMove)
+})
+
+// Re-measure when route changes (page content wholly swapped).
+watch(
+  () => route.fullPath,
+  () => {
+    // Wait a tick for the new view to render.
+    setTimeout(() => scheduleMeasure(true), 50)
+  }
+)
+
+// Re-measure when the panel is opened/closed (changes the required clearance).
+watch(() => supportStore.open, () => scheduleMeasure(true))
 
 // Refresh my feedback count when authenticated
 watch(
@@ -119,5 +265,4 @@ function onKeydown(ev: KeyboardEvent) {
     supportStore.closePanel()
   }
 }
-onMounted(() => window.addEventListener('keydown', onKeydown))
 </script>

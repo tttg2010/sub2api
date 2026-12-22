@@ -208,6 +208,7 @@ func ProvideHandlers(
 	asyncImageHandler *AsyncImageHandler,
 	batchImageHandler *BatchImageHandler,
 	agentCommissionUserHandler *AgentCommissionUserHandler,
+	supportHandler *SupportHandler,
 	agentCommissionService *service.AgentCommissionService,
 	_ *service.IdempotencyCoordinator,
 	_ *service.IdempotencyCleanupService,
@@ -240,6 +241,7 @@ func ProvideHandlers(
 		AsyncImage:       asyncImageHandler,
 		BatchImage:       batchImageHandler,
 		AgentCommission:  agentCommissionUserHandler,
+		Support:          supportHandler,
 	}
 }
 
@@ -250,6 +252,7 @@ var ProviderSet = wire.NewSet(
 	NewUserHandler,
 	NewMCPOAuthHandler,
 	NewAPIKeyHandler,
+	NewSupportHandler,
 	NewUsageHandler,
 	NewRedeemHandler,
 	NewSubscriptionHandler,

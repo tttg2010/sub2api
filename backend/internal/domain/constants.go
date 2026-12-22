@@ -12,8 +12,9 @@ const (
 
 // Role constants
 const (
-	RoleAdmin = "admin"
-	RoleUser  = "user"
+	RoleAdmin   = "admin"
+	RoleUser    = "user"
+	RoleSupport = "support" // 客服：仅可访问客服工作台
 )
 
 // Platform constants

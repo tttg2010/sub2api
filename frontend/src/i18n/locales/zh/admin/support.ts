@@ -74,7 +74,7 @@ export default {
       confirmClose: '确定结束此会话吗？',
       fromBot: '机器人',
       placeholder: '回复用户，Enter 发送，Shift+Enter 换行',
-      composerHint: '加密传输 · 本对话会被审计',
+      composerHint: '回复内容用户可见',
       closedPlaceholder: '会话已结束',
       disconnectedPlaceholder: '连接断开，重连中…',
       sendFailed: '发送失败',

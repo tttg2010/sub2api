@@ -55,26 +55,26 @@ export interface StaffUser {
 
 export const staffSupportAPI = {
   async listSessions(params: { state?: SessionState | 'all' } = {}) {
-    const { data } = await apiClient.get<{ items: StaffSessionSummary[] }>('/admin/support/sessions', { params })
+    const { data } = await apiClient.get<{ items: StaffSessionSummary[] }>('/support-desk/sessions', { params })
     return data.items
   },
 
   async getSession(sessionId: string, params: { limit?: number; before_msg_id?: string } = {}) {
     const { data } = await apiClient.get<StaffSessionDetail>(
-      `/admin/support/sessions/${sessionId}`,
+      `/support-desk/sessions/${sessionId}`,
       { params }
     )
     return data
   },
 
   async claim(sessionId: string) {
-    const { data } = await apiClient.post<StaffSessionSummary>(`/admin/support/sessions/${sessionId}/claim`)
+    const { data } = await apiClient.post<StaffSessionSummary>(`/support-desk/sessions/${sessionId}/claim`)
     return data
   },
 
   async transfer(sessionId: string, toStaffId: number) {
     const { data } = await apiClient.post<StaffSessionSummary>(
-      `/admin/support/sessions/${sessionId}/transfer`,
+      `/support-desk/sessions/${sessionId}/transfer`,
       { to_staff_id: toStaffId }
     )
     return data
@@ -82,14 +82,14 @@ export const staffSupportAPI = {
 
   async close(sessionId: string, reason: string = 'resolved') {
     const { data } = await apiClient.post<{ ok: true }>(
-      `/admin/support/sessions/${sessionId}/close`,
+      `/support-desk/sessions/${sessionId}/close`,
       { reason }
     )
     return data
   },
 
   async listStaff() {
-    const { data } = await apiClient.get<{ items: StaffUser[] }>('/admin/support/staff')
+    const { data } = await apiClient.get<{ items: StaffUser[] }>('/support-desk/staff')
     return data.items
   }
 }

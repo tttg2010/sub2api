@@ -2,6 +2,7 @@
  * Staff chat workbench state: sessions, current session, messages.
  */
 import { defineStore } from 'pinia'
+import { useAuthStore } from './auth'
 import { ref, computed } from 'vue'
 import {
   staffSupportAPI,
@@ -31,7 +32,7 @@ export const useAdminSupportChatStore = defineStore('adminSupportChat', () => {
       case 'waiting':
         return list.filter((s) => s.state === 'waiting')
       case 'mine':
-        return list.filter((s) => s.assignee_id != null)
+        return list.filter((s) => s.assignee_id === useAuthStore().user?.id)
       default:
         return list
     }

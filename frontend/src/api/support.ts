@@ -52,9 +52,6 @@ export interface FeedbackDetail extends FeedbackListItem {
 export interface AgentStatus {
   online: boolean
   online_count: number
-  avg_wait_minutes: number
-  business_hours: string
-  timezone: string
 }
 
 export interface FaqItem {
