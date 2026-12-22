@@ -24,13 +24,14 @@
         @click="method.available && emit('select', method.type)"
       >
         <span class="flex w-full min-w-0 items-center justify-center gap-2">
-          <img :src="methodIcon(method.type)" :alt="methodLabel(method)" class="h-7 w-7 shrink-0 object-contain" />
+          <img :src="methodIcon(method.type)" :alt="methodLabel(method)" :class="['h-7 w-7 shrink-0 object-contain', { grayscale: !method.available }]" />
           <span class="flex min-w-0 flex-col items-start leading-none">
             <span data-testid="payment-method-label" class="block w-full truncate text-base font-semibold">
               {{ methodLabel(method) }}
             </span>
+            <span v-if="method.note" class="mt-0.5 text-[10px] tracking-wide text-gray-500 dark:text-dark-400">{{ method.note }}</span>
             <span
-              v-if="method.fee_rate > 0"
+              v-else-if="method.fee_rate > 0"
               class="text-[10px] tracking-wide text-gray-500 dark:text-dark-400"
             >
               {{ t('payment.fee') }} {{ method.fee_rate }}%
@@ -50,6 +51,7 @@ import alipayIcon from '@/assets/icons/alipay.svg'
 import wxpayIcon from '@/assets/icons/wxpay.svg'
 import stripeIcon from '@/assets/icons/stripe.svg'
 import airwallexIcon from '@/assets/icons/airwallex.svg'
+import usdtIcon from '@/assets/icons/usdt.svg'
 import paymentIcon from '@/assets/icons/payment.svg'
 
 export interface PaymentMethodOption {
@@ -57,6 +59,8 @@ export interface PaymentMethodOption {
   display_name?: string
   fee_rate: number
   available: boolean
+  /** Short second line, shown instead of the fee. */
+  note?: string
 }
 
 const props = defineProps<{
@@ -75,11 +79,12 @@ const METHOD_ICONS: Record<string, string> = {
   wxpay: wxpayIcon,
   stripe: stripeIcon,
   airwallex: airwallexIcon,
+  gate_usdt: usdtIcon,
   credit_card: paymentIcon,
 }
 
 const sortedMethods = computed(() => {
-  const order: readonly string[] = METHOD_ORDER
+  const order: readonly string[] = ['gate_usdt', ...METHOD_ORDER]
   return [...props.methods].sort((a, b) => {
     const ai = order.indexOf(a.type)
     const bi = order.indexOf(b.type)
@@ -101,6 +106,7 @@ function methodLabel(method: PaymentMethodOption): string {
 function methodSelectedClass(type: string): string {
   if (isBuiltInAlipayMethod(type)) return 'border-[#02A9F1] bg-blue-50 text-gray-900 shadow-sm dark:bg-blue-950 dark:text-gray-100'
   if (isBuiltInWxpayMethod(type)) return 'border-[#09BB07] bg-green-50 text-gray-900 shadow-sm dark:bg-green-950 dark:text-gray-100'
+  if (type === 'gate_usdt') return 'border-[#26A17B] bg-emerald-50 text-gray-900 shadow-sm dark:bg-emerald-950 dark:text-gray-100'
   if (type === 'stripe') return 'border-[#676BE5] bg-indigo-50 text-gray-900 shadow-sm dark:bg-indigo-950 dark:text-gray-100'
   if (type === 'airwallex') return 'border-[#FF6B3D] bg-orange-50 text-gray-900 shadow-sm dark:border-[#FF8E3C] dark:bg-orange-950 dark:text-gray-100'
   return 'border-primary-500 bg-primary-50 text-gray-900 shadow-sm dark:bg-primary-950 dark:text-gray-100'
