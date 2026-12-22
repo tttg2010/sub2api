@@ -26,8 +26,18 @@
       </div>
     </Transition>
 
-    <!-- Bubble -->
+    <!-- Hover hot-zone (invisible; triggers expanded state) -->
+    <div
+      v-if="!supportStore.open"
+      class="pointer-events-auto fixed bottom-0 right-0 w-32 h-32"
+      aria-hidden="true"
+      @mouseenter="hovered = true"
+      @mouseleave="hovered = false"
+    ></div>
+
+    <!-- Bubble: expanded form (full 56px) -->
     <button
+      v-if="expanded"
       type="button"
       class="pointer-events-auto group fixed bottom-5 right-5 sm:bottom-6 sm:right-6
              h-14 w-14 rounded-full shadow-xl
@@ -37,6 +47,8 @@
              focus:outline-none focus-visible:ring-4 focus-visible:ring-primary-500/30"
       :aria-label="t('support.toggle')"
       @click="toggle"
+      @mouseenter="hovered = true"
+      @mouseleave="hovered = false"
     >
       <!-- Hover tooltip -->
       <span
@@ -81,11 +93,29 @@
         {{ supportStore.totalUnread > 99 ? '99+' : supportStore.totalUnread }}
       </span>
     </button>
+
+    <!-- Bubble: collapsed thin tab (default idle state, non-obtrusive) -->
+    <button
+      v-else
+      type="button"
+      class="pointer-events-auto fixed bottom-0 right-5 sm:right-6
+             h-1.5 w-12 rounded-t-full
+             bg-gradient-to-r from-primary-400 to-primary-600
+             shadow-[0_-2px_8px_rgba(20,184,166,0.35)]
+             hover:h-2 transition-all
+             focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30"
+      :aria-label="t('support.toggle')"
+      :title="t('support.cta')"
+      @click="toggle"
+      @mouseenter="hovered = true"
+      @focus="hovered = true"
+      @blur="hovered = false"
+    ></button>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useSupportStore } from '@/stores/support'
 import { useAuthStore } from '@/stores/auth'
@@ -95,6 +125,21 @@ import SupportPanel from './SupportPanel.vue'
 const { t } = useI18n()
 const supportStore = useSupportStore()
 const authStore = useAuthStore()
+
+// Hover state for the bottom-right 128×128 hot-zone.
+const hovered = ref(false)
+
+// Expanded = full 56px bubble. Shown when:
+//   • panel is open (so the user has the close affordance), OR
+//   • hovering near bottom-right, OR
+//   • there is unread content worth announcing.
+const expanded = computed(() => {
+  return (
+    supportStore.open ||
+    hovered.value ||
+    supportStore.totalUnread > 0
+  )
+})
 
 function toggle() {
   supportStore.togglePanel()
@@ -120,4 +165,5 @@ function onKeydown(ev: KeyboardEvent) {
   }
 }
 onMounted(() => window.addEventListener('keydown', onKeydown))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
