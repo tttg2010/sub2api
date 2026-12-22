@@ -53,19 +53,30 @@
 
     <!-- 模型价格表:整行(含 hover 底色/分区底色)顶到卡片边缘,左右留白由表格首列/末列的 padding 提供 -->
     <div>
-      <PlazaModelPricingTable
-        v-if="group.models.length > 0"
-        :models="group.models"
-        :platform="group.platform"
-        :rate-multiplier="group.rate_multiplier"
-        :user-rate-multiplier="group.user_rate_multiplier ?? null"
-        :image-rate-independent="group.image_rate_independent"
-        :image-rate-multiplier="group.image_rate_multiplier"
-        :video-rate-independent="group.video_rate_independent"
-        :video-rate-multiplier="group.video_rate_multiplier"
-        :peak-window="peakWindow"
-        :peak-rate-multiplier="group.peak_rate_multiplier"
-      />
+      <template v-if="group.models.length > 0">
+        <!-- Feature flag:localStorage.modelPlazaExperimentalCards === '1' 时启用 V2 卡片四分区布局。
+             只覆盖 token 直给价的常见路径;阶梯/按次/按图/高峰的完整逻辑仍在旧表格里,翻默认前先做灰度。 -->
+        <PlazaPricingCardList
+          v-if="useCardLayout"
+          :models="group.models"
+          :platform="group.platform"
+          :rate-multiplier="group.rate_multiplier"
+          :user-rate-multiplier="group.user_rate_multiplier ?? null"
+        />
+        <PlazaModelPricingTable
+          v-else
+          :models="group.models"
+          :platform="group.platform"
+          :rate-multiplier="group.rate_multiplier"
+          :user-rate-multiplier="group.user_rate_multiplier ?? null"
+          :image-rate-independent="group.image_rate_independent"
+          :image-rate-multiplier="group.image_rate_multiplier"
+          :video-rate-independent="group.video_rate_independent"
+          :video-rate-multiplier="group.video_rate_multiplier"
+          :peak-window="peakWindow"
+          :peak-rate-multiplier="group.peak_rate_multiplier"
+        />
+      </template>
       <p v-else class="px-5 py-4 text-center text-sm text-gray-400 dark:text-dark-500">
         {{ t('modelPlaza.detail.noModels') }}
       </p>
@@ -79,6 +90,7 @@ import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import GroupBadge from '@/components/common/GroupBadge.vue'
 import PlazaModelPricingTable from './PlazaModelPricingTable.vue'
+import PlazaPricingCardList from './PlazaPricingCardList.vue'
 import type { ModelPlazaGroup } from '@/api/modelPlaza'
 import type { GroupPlatform, SubscriptionType } from '@/types'
 import { platformBorderStrongClass } from '@/utils/platformColors'
@@ -91,6 +103,15 @@ const props = defineProps<{
 
 const { t } = useI18n()
 const appStore = useAppStore()
+
+/** 读取 localStorage 开关,不响应变更(手动刷新页面生效即可);SSR / 无 window 时始终关闭。 */
+const useCardLayout = computed(() => {
+  try {
+    return typeof window !== 'undefined' && window.localStorage?.getItem('modelPlazaExperimentalCards') === '1'
+  } catch {
+    return false
+  }
+})
 
 /** 高峰窗口描述(含倍率与服务器时区标注);分组未启用高峰为空串。 */
 const peakWindow = computed(() => {
