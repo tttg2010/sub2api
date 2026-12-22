@@ -127,8 +127,9 @@ describe('PlazaModelPricingTable', () => {
     try {
       expect(wrapper.text()).toContain(`$${(2 * tc.expected).toFixed(2)}`)
       const rateCell = wrapper.findAll('tbody tr td').at(-1)!
-      if (tc.enabled) expect(rateCell.text()).toBe(`${tc.expected}x`)
-      else expect(rateCell.text()).toContain(`${tc.expected}x`)
+      const expectedPct = `${(tc.expected * 100).toFixed(2)}%`
+      if (tc.enabled) expect(rateCell.text()).toBe(expectedPct)
+      else expect(rateCell.text()).toContain(expectedPct)
     } finally {
       wrapper.unmount()
     }
@@ -150,16 +151,16 @@ describe('PlazaModelPricingTable', () => {
     wrapper.unmount()
   })
 
-  it('倍率为 1 时展示渠道单价原值($/1M),价格保底 2 位小数', () => {
+  it('倍率为 1 时展示渠道单价原值($/1M),价格统一 2 位小数(四舍五入)', () => {
     const wrapper = mountTable([tokenModel()], 1)
     const text = wrapper.text()
     expect(text).toContain('$3.00')
     expect(text).toContain('$15.00')
-    // 缓存写 / 读(超过 2 位小数原样保留)
+    // 缓存写 / 读(统一 2 位小数,四舍五入)
     expect(text).toContain('$3.75')
     expect(text).toContain('$0.30')
-    // 倍率列
-    expect(text).toContain('1x')
+    // 倍率列(百分比,2 位小数)
+    expect(text).toContain('100.00%')
   })
 
   it('shows all configured reasoning multipliers in level order', () => {
@@ -194,7 +195,7 @@ describe('PlazaModelPricingTable', () => {
     // 官方价原值仍在(官方列不乘倍率)
     expect(text).toContain('$3.00')
     expect(text).toContain('$15.00')
-    expect(text).toContain('0.5x')
+    expect(text).toContain('50.00%')
   })
 
   it('用户专属倍率覆盖分组倍率,并划线展示原倍率', () => {
@@ -206,8 +207,8 @@ describe('PlazaModelPricingTable', () => {
     // 倍率列:原倍率划线 + 专属倍率
     const struck = wrapper.find('td .line-through')
     expect(struck.exists()).toBe(true)
-    expect(struck.text()).toBe('1x')
-    expect(text).toContain('0.8x')
+    expect(struck.text()).toBe('100.00%')
+    expect(text).toContain('80.00%')
   })
 
   it('模型按官方输出价从高到低排序,无官方价的排最后', () => {
@@ -486,7 +487,7 @@ describe('PlazaModelPricingTable', () => {
     expect(text).not.toContain('$0.002')
     // 倍率列展示独立倍率 1x,而非分组倍率 0.1x
     const rateCell = wrapper.findAll('tbody tr td').at(-1)!
-    expect(rateCell.text()).toBe('1x')
+    expect(rateCell.text()).toBe('100.00%')
   })
 
   it('生图独立倍率关闭时,按图价格仍乘分组/专属生效倍率', () => {
@@ -509,7 +510,7 @@ describe('PlazaModelPricingTable', () => {
     const text = wrapper.text()
     expect(text).toContain('$0.02')
     const rateCell = wrapper.findAll('tbody tr td').at(-1)!
-    expect(rateCell.text()).toBe('0.1x')
+    expect(rateCell.text()).toBe('10.00%')
   })
 
   it('按图模型主行展示阶梯芯片,不把 image_output_price(每 token)当按次价', () => {
@@ -553,11 +554,10 @@ describe('PlazaModelPricingTable', () => {
     const wrapper = mountTable([model], 0.1)
     const text = wrapper.text()
     expect(text).toContain('modelPlaza.table.perImage')
-    // 芯片:1K $0.001 / 2K $0.002,单位后缀内嵌(按图 → / 张)
+    // 芯片:1K / 2K 两档,按次价 × 0.1 后 <$0.01(2 位小数下舍到零会误读为免费,故兜底为 i18n tooSmall 文案)
     expect(text).toContain('1K')
-    expect(text).toContain('$0.001')
     expect(text).toContain('2K')
-    expect(text).toContain('$0.002')
+    expect(text).toContain('modelPlaza.table.tooSmall')
     expect(text).toContain('modelPlaza.table.perUnitImage')
     // 旧 bug:image_output_price × 0.1 = 0.000003 被当按次价
     expect(text).not.toContain('$0.000003')
@@ -644,9 +644,9 @@ describe('PlazaModelPricingTable 长上下文阶梯', () => {
     const cacheCell = cells[3]
     const rows = cacheCell.findAll('.leading-5')
     expect(rows).toHaveLength(2)
-    // 写 6.25 × 0.5 / 读 0.5 × 0.5;高档 12.5 × 0.5 / 1 × 0.5
+    // 写 6.25 × 0.5 = 3.125 → 2 位小数 $3.13;读 0.5 × 0.5 = 0.25;高档 12.5 × 0.5 = 6.25;读 1 × 0.5 = 0.50
     expect(rows[0].text()).toContain('modelPlaza.table.cacheWriteShort')
-    expect(rows[0].text()).toContain('$3.125')
+    expect(rows[0].text()).toContain('$3.13')
     expect(rows[0].text()).toContain('$0.25')
     expect(rows[1].text()).toContain('$6.25')
     expect(rows[1].text()).toContain('$0.50')
@@ -737,7 +737,7 @@ describe('PlazaModelPricingTable 分时计价', () => {
     const baseCells = trs[0].findAll('td')
     expect(baseCells[0].text()).toBe('deepseek-chat')
     expect(baseCells[1].text()).toContain('$2.40')
-    expect(baseCells[7].text()).toContain('0.8x')
+    expect(baseCells[7].text()).toContain('80.00%')
 
     // 夜间时段行:输入 3 × 0.8 × 0.5,倍率 0.4x,标注时段不含时区
     const nightCells = trs[1].findAll('td')
@@ -749,13 +749,13 @@ describe('PlazaModelPricingTable 分时计价', () => {
     expect(nightCells[1].text()).toContain('$1.20')
     expect(nightCells[2].text()).toContain('$6.00')
     expect(nightCells[3].text()).toContain('$1.50')
-    expect(nightCells[7].text()).toContain('0.4x')
+    expect(nightCells[7].text()).toContain('40.00%')
 
     // 晚高峰行:3 × 0.8 × 1.2 = 2.88,倍率 0.96x
     const peakCells = trs[2].findAll('td')
     expect(peakCells[0].text()).toContain('18:00–22:00')
     expect(peakCells[1].text()).toContain('$2.88')
-    expect(peakCells[7].text()).toContain('0.96x')
+    expect(peakCells[7].text()).toContain('96.00%')
 
     // 官方列不受时段影响
     expect(nightCells[4].text()).toContain('$3.00')
@@ -791,7 +791,7 @@ describe('PlazaModelPricingTable 分时计价', () => {
     expect(title).toContain('modelPlaza.table.timePricingRowHintPeak')
     // 行内数字仍是 基础倍率 × 时段倍率(0.8 × 0.5),高峰只进披露不进价格
     expect(nightCells[1].text()).toContain('$1.20')
-    expect(nightCells[7].text()).toContain('0.4x')
+    expect(nightCells[7].text()).toContain('40.00%')
   })
 
   it('分组未启用高峰(peakWindow 缺省)时 tooltip 不含高峰披露', () => {

@@ -301,26 +301,25 @@
             <span v-else class="text-gray-400 dark:text-dark-500">-</span>
           </td>
 
-          <!-- 折扣倍率(分时时段行展示 生效倍率×时段倍率;生图独立倍率行展示独立倍率;专属倍率划线展示原倍率) -->
+          <!-- 折扣倍率(分时时段行展示 生效倍率×时段倍率;生图独立倍率行展示独立倍率;专属倍率划线展示原倍率)
+               视觉强调:整列浅红底 + 右对齐大字加粗(参考 V2 效果图) -->
           <td
-            class="border-l border-gray-100 py-2.5 pl-3 pr-5 text-right align-middle font-mono text-xs dark:border-dark-700/60"
+            class="pz-rate border-l border-gray-100 py-2.5 pl-3 pr-5 text-right align-middle font-mono text-sm font-bold tabular-nums dark:border-dark-700/60"
           >
             <span
               v-if="period"
-              class="font-bold text-primary-600 dark:text-primary-400"
+              class="text-rose-600 dark:text-rose-400"
               :title="t('modelPlaza.table.timePricingRateHint', { rate: effectiveRate, multiplier: period.multiplier })"
-              >{{ periodRate(period) }}x</span
-            >
+              >{{ formatRatePercent(periodRate(period)) }}</span>
             <span
               v-else-if="usesIndependentMediaRate(m)"
-              class="font-bold text-gray-700 dark:text-gray-300"
-              >{{ requestRate(m) }}x</span
-            >
+              class="text-rose-600 dark:text-rose-400"
+              >{{ formatRatePercent(requestRate(m)) }}</span>
             <template v-else-if="hasCustomRate">
-              <span class="mr-1 text-gray-400 line-through dark:text-dark-500">{{ rateMultiplier }}x</span>
-              <span class="font-bold text-primary-600 dark:text-primary-400">{{ effectiveRate }}x</span>
+              <span class="mr-1 text-xs font-normal text-gray-400 line-through dark:text-dark-500">{{ formatRatePercent(rateMultiplier) }}</span>
+              <span class="text-primary-600 dark:text-primary-400">{{ formatRatePercent(effectiveRate) }}</span>
             </template>
-            <span v-else class="font-bold text-gray-700 dark:text-gray-300">{{ effectiveRate }}x</span>
+            <span v-else class="text-rose-600 dark:text-rose-400">{{ formatRatePercent(effectiveRate) }}</span>
           </td>
         </tr>
       </tbody>
@@ -333,7 +332,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import { useClipboard } from '@/composables/useClipboard'
-import { formatScaled, resolveIntervalPrices } from '@/utils/pricing'
+import { resolveIntervalPrices } from '@/utils/pricing'
 import { platformAccentColor, platformBadgeLightClass, platformLabel } from '@/utils/platformColors'
 import {
   BILLING_MODE_TOKEN,
@@ -421,8 +420,26 @@ function billingModeLabel(m: PlazaModel): string {
     : t('modelPlaza.table.perRequest')
 }
 
-/** 价格统一保底 2 位小数,更长的有效小数原样保留。 */
-const MIN_DECIMALS = 2
+/** 价格统一保留 2 位小数(四舍五入),倍率统一显示为百分比的 2 位小数。 */
+const PRICE_DECIMALS = 2
+const RATE_DECIMALS = 2
+
+/** 金额格式化:始终保留 2 位小数,四舍五入;币种符号沿用项目的 $(与 usagePricing 一致)。
+ *  极小金额(>0 但四舍五入到 2 位为 0.00)显示为 <$0.01,避免把真实单价当成免费。
+ *  文案用 i18n 的 tooSmall(min=$0.01),便于后续本地化与阈值调整。 */
+function formatMoneyFixed(value: number | null | undefined, scale: number): string {
+  if (value == null) return '-'
+  const n = value * scale
+  const s = n.toFixed(PRICE_DECIMALS)
+  if (n > 0 && Number(s) === 0) return t('modelPlaza.table.tooSmall', { min: '$0.01' })
+  return `$${s}`
+}
+
+/** 倍率 → 百分比字符串,2 位小数,不带 ¥。 */
+function formatRatePercent(rate: number | null | undefined): string {
+  if (rate == null || !Number.isFinite(rate)) return '-'
+  return `${(rate * 100).toFixed(RATE_DECIMALS)}%`
+}
 
 /** 表格行:每个模型一行标准价;配置了分时倍率的模型再按时段各加一行。 */
 interface PlazaRow {
@@ -452,7 +469,7 @@ function periodRate(period: PlazaTimePricingPeriod): number {
 function paidPerMillion(value: number | null | undefined, period: PlazaTimePricingPeriod | null = null): string {
   if (value == null) return '-'
   const rate = period ? periodRate(period) : effectiveRate.value
-  return formatScaled(value * rate, PER_MILLION, MIN_DECIMALS)
+  return formatMoneyFixed(value * rate, PER_MILLION)
 }
 
 /** 图片和视频分别使用对应的独立倍率开关。 */
@@ -474,13 +491,13 @@ function requestRate(m: PlazaModel): number {
 /** 非 token 单价乘该行生效倍率，不换算为每百万 token。 */
 function paidRequestPrice(m: PlazaModel, value: number | null | undefined): string {
   if (value == null) return '-'
-  return formatScaled(value * requestRate(m), 1, MIN_DECIMALS)
+  return formatMoneyFixed(value * requestRate(m), 1)
 }
 
 /** 官方参考价不乘倍率。 */
 function official(value: number | null | undefined): string {
   if (value == null) return '-'
-  return formatScaled(value, PER_MILLION, MIN_DECIMALS)
+  return formatMoneyFixed(value, PER_MILLION)
 }
 
 /** 非 token 计费的单位后缀:按图片 → “/ 张”,按次 → “/ 次”。 */
@@ -620,5 +637,14 @@ tbody tr:hover .pz-cell {
 
 .pz-unit {
   color: color-mix(in srgb, var(--pz-title) 62%, transparent);
+}
+
+/* 折扣倍率列整列浅红底,突出"打折"锚点;dark 模式降低饱和,避免红色过冲 */
+.pz-rate {
+  background-color: rgb(254 242 242 / 0.6);
+}
+
+.dark .pz-rate {
+  background-color: rgb(244 63 94 / 0.08);
 }
 </style>

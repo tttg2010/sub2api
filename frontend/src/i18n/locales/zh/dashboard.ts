@@ -718,7 +718,8 @@ export default {
       perUnitRequest: '/ 次',
       perUnitImage: '/ 张',
       perRequest: '按次计费',
-      perImage: '按图片计费'
+      perImage: '按图片计费',
+      tooSmall: '<{min}'
     },
     nav: {
       login: '登录',
