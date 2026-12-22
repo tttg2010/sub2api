@@ -64,7 +64,7 @@ TRONGRID_API_KEY_FILE=/etc/sub2api/trongrid-api-key
 
 停收：设 `SCAN_ONLY=true`，继续处理在途付款。更换地址前先处理完旧地址的订单，新配置不会扫描旧地址。
 
-回退到旧程序时，迁移 257 新增的列和约束可以保留。
+迁移 257 只新增 `gate_usdt_settlements` 表（人工入账记录），回退到旧程序时可以保留。
 
 ## 测试
 

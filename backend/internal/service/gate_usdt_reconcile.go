@@ -123,7 +123,7 @@ type gateCandidate struct {
 // associated for review when the exact quote is unambiguous.
 func gateMatch(ctx context.Context, tx *sql.Tx, address string, micros int64, at time.Time) (*gateCandidate, string, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT trade_no,user_id,credit_usd,pay_micros,tolerance,created_at,expires_at,
-		completed_at IS NOT NULL,coalesce(review_reason,'') FROM gate_usdt_orders
+		completed_at IS NOT NULL OR `+gateSettledSQL+`,coalesce(review_reason,'') FROM gate_usdt_orders
 		WHERE address=$1 AND pay_micros BETWEEN $2::bigint-100 AND $2 AND created_at <= $3
 		AND (expires_at > $3 OR pay_micros=$2) ORDER BY pay_micros FOR UPDATE`, address, micros, at)
 	if err != nil {
@@ -279,15 +279,23 @@ func (c *gateCandidate) credit(ctx context.Context, tx *sql.Tx, p gateCredit) er
 		}
 		return nil
 	}
-	settled, action, operator := sql.NullInt64{}, "GATE_USDT_CREDITED", "usdt-trc20"
+	action, operator := "GATE_USDT_CREDITED", "usdt-trc20"
 	if p.adminID > 0 {
-		settled = sql.NullInt64{Int64: p.micros, Valid: true}
 		action, operator = "GATE_USDT_SETTLED", fmt.Sprintf("admin:%d", p.adminID)
-	}
-	if err := update(`UPDATE gate_usdt_orders SET tx_id=$1, paid_micros=$2, paid_at=$3, completed_at=now(),
-		review_tx_id=NULL, review_reason=NULL, settled_by=nullif($5::bigint,0), settled_micros=$6
-		WHERE trade_no=$4 AND completed_at IS NULL AND ($5::bigint>0 OR review_tx_id IS NULL OR review_reason='LATE')`,
-		p.txID, p.paid, p.at, c.tradeNo, p.adminID, settled); err != nil {
+		if err := update(`UPDATE gate_usdt_orders SET review_tx_id=NULL, review_reason=NULL
+			WHERE trade_no=$1 AND completed_at IS NULL`, c.tradeNo); err != nil {
+			return err
+		}
+		if err := update(`INSERT INTO gate_usdt_settlements(trade_no,tx_id,paid_micros,credited_micros,paid_at,settled_by)
+			VALUES($1,$2,$3,$4,$5,$6)`, c.tradeNo, p.txID, p.paid, p.micros, p.at, p.adminID); err != nil {
+			return err
+		}
+	} else if err := update(`UPDATE gate_usdt_orders SET tx_id=$1, paid_micros=$2, paid_at=$3, completed_at=now(),
+		review_tx_id=NULL, review_reason=NULL
+		WHERE trade_no=$4 AND completed_at IS NULL AND (review_tx_id IS NULL OR review_reason='LATE')
+		AND NOT `+gateSettledSQL, p.txID, p.paid, p.at, c.tradeNo); err != nil {
+		// A settlement committed while we waited for the row lock is caught here;
+		// the next scan then records this transfer as a second one.
 		return err
 	}
 	amount := gateAmount(p.micros)

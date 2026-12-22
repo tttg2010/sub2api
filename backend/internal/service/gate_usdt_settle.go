@@ -85,6 +85,12 @@ func (s *PaymentService) settleGateUSDT(ctx context.Context, adminID int64, trad
 	if err != nil {
 		return nil, err
 	}
+	// A new statement, so a settlement committed while waiting for the lock is seen.
+	if !c.completed {
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM gate_usdt_settlements WHERE trade_no=$1)`, tradeNo).Scan(&c.completed); err != nil {
+			return nil, err
+		}
+	}
 	if c.completed {
 		return nil, infraerrors.Conflict("GATE_USDT_SETTLED", "the order is already completed")
 	}

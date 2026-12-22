@@ -418,6 +418,25 @@ func TestGateUSDTPostgres(t *testing.T) {
 		require.NoError(t, db.QueryRow(`SELECT operator FROM payment_audit_logs WHERE order_id=$1 AND action='GATE_USDT_SETTLED'`, o.TradeNo).Scan(&operator))
 		require.Equal(t, "admin:1", operator)
 
+		require.Equal(t, tx, got.TxID)
+		require.Equal(t, "39.500000", got.PaidAmount)
+		_, n, err := s.AdminListGateUSDTOrders(ctx, id, 1, 10, "COMPLETED")
+		require.NoError(t, err)
+		require.Equal(t, int64(1), n)
+		// Paying the settled order again is recorded, never credited.
+		again := receive(deposit(o, 0))
+		var outcome string
+		require.NoError(t, db.QueryRow(`SELECT outcome FROM gate_usdt_receipts WHERE tx_id=$1`, again).Scan(&outcome))
+		require.Equal(t, "SECOND_TRANSFER", outcome)
+		require.Equal(t, "40.000000", balance(id))
+		// Even a scanner that matched before the settlement cannot credit it.
+		stale, err := db.BeginTx(ctx, nil)
+		require.NoError(t, err)
+		micros, _ := gateParseMicros(o.PayAmount)
+		c := gateCandidate{tradeNo: o.TradeNo, userID: id, usd: 40, pay: micros}
+		require.Error(t, c.credit(ctx, stale, gateCredit{txID: strings.Repeat("e", 64), paid: micros, at: o.CreatedAt, micros: 40 * gateMicros}))
+		require.NoError(t, stale.Rollback())
+
 		// The same transaction cannot pay a second order.
 		o2 := create(id, 41)
 		reason("GATE_USDT_TX_USED", settle(o2, tx, "39.500000", false))
