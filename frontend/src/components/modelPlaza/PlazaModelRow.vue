@@ -151,7 +151,7 @@ const tierHint = computed(() =>
 
 const rateHint = computed(() =>
   period.value
-    ? t('modelPlaza.table.timePricingRateHint', { rate: groupRate(group.value), multiplier: period.value.multiplier })
+    ? t('modelPlaza.table.timePricingRateHint', { rate: formatRate(groupRate(group.value)), multiplier: period.value.multiplier })
     : undefined
 )
 
