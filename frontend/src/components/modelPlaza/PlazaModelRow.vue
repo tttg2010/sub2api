@@ -58,12 +58,12 @@
       </div>
     </section>
 
-    <!-- 实付价 -->
+    <!-- 现价,官方价以小字列在下方 -->
     <section class="area-paid price-section text-gray-950 dark:text-white" data-section="paid">
       <h4 class="section-title text-gray-600 dark:text-dark-300">
         {{ t('modelPlaza.table.paidPrice') }}<template v-if="tokenBilled"> · {{ t('modelPlaza.table.unitPerMillion') }}</template>
       </h4>
-      <PlazaPriceTiers v-if="tokenBilled" :tiers="paidTiers(entry)" :tier-hint="tierHint" />
+      <PlazaPriceTiers v-if="tokenBilled" :paid="paidTiers(entry)" :official="official" :struck="rate < 1" :tier-hint="tierHint" />
       <dl v-else-if="requests.length" class="flex flex-wrap gap-x-6 gap-y-2 tabular-nums">
         <div v-for="(item, idx) in requests" :key="idx">
           <dt v-if="item.label" class="text-xs leading-5">{{ item.label }}</dt>
@@ -73,16 +73,15 @@
         </div>
       </dl>
       <p v-else class="text-sm text-gray-500 dark:text-dark-400">{{ t('modelPlaza.detail.noPricing') }}</p>
+      <!-- 按次/按图计费与官方 token 价不同量纲,只作参考,不划线 -->
+      <template v-if="!tokenBilled">
+        <p v-for="(tier, idx) in official" :key="idx" class="mt-1 text-xs leading-5 tabular-nums text-gray-500 dark:text-dark-400" data-official="reference">
+          {{ t('modelPlaza.table.officialPrice') }} {{ tier.label }} {{ t('modelPlaza.table.input') }} {{ tier.input }} · {{ t('modelPlaza.table.output') }} {{ tier.output }} · {{ t('modelPlaza.table.cache') }} {{ tier.cacheRead }} {{ t('modelPlaza.table.unitPerMillion') }}
+        </p>
+      </template>
     </section>
 
-    <!-- 官方价:仅在同量纲且确有折扣时划线 -->
-    <section class="area-official price-section text-gray-500 dark:text-dark-400" data-section="official">
-      <h4 class="section-title">{{ t('modelPlaza.table.officialPrice') }}</h4>
-      <PlazaPriceTiers v-if="official.length" :tiers="official" :struck="tokenBilled && rate < 1" :tier-hint="t('modelPlaza.table.tierHint')" />
-      <p v-else class="text-xl leading-7">-</p>
-    </section>
-
-    <!-- 折扣倍率 -->
+    <!-- 倍率 -->
     <section
       class="area-rate flex flex-col justify-center bg-rose-50 px-5 py-5 dark:bg-rose-500/10"
       data-section="rate"
@@ -177,13 +176,11 @@ const periodHint = computed(() => {
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
     'model rate'
-    'paid paid'
-    'official official';
+    'paid paid';
 }
 
 .area-model { grid-area: model; }
 .area-paid { grid-area: paid; }
-.area-official { grid-area: official; }
 .area-rate { grid-area: rate; }
 
 .price-section {
@@ -210,19 +207,10 @@ const periodHint = computed(() => {
   .price-section { @apply px-4; }
 }
 
-@container plaza (min-width: 640px) {
+@container plaza (min-width: 760px) {
   .plaza-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) 150px;
-    grid-template-areas:
-      'model model rate'
-      'paid official rate';
-  }
-}
-
-@container plaza (min-width: 1000px) {
-  .plaza-row {
-    grid-template-columns: minmax(0, 27fr) minmax(0, 28fr) minmax(0, 29fr) minmax(168px, 16fr);
-    grid-template-areas: 'model paid official rate';
+    grid-template-columns: minmax(0, 34fr) minmax(0, 48fr) minmax(150px, 18fr);
+    grid-template-areas: 'model paid rate';
   }
 
   /* 分隔线上下留白,不与行线相接 */

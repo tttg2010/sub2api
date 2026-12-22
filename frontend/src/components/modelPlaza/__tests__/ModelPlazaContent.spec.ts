@@ -4,7 +4,7 @@ import ModelPlazaContent from '../ModelPlazaContent.vue'
 import PlazaModelRow from '../PlazaModelRow.vue'
 import Select from '@/components/common/Select.vue'
 import type { ModelPlazaGroup } from '@/api/modelPlaza'
-import { group, model, pricing } from './plazaFixtures'
+import { group, interval, model, pricing } from './plazaFixtures'
 
 const { copyToClipboard } = vi.hoisted(() => ({ copyToClipboard: vi.fn().mockResolvedValue(true) }))
 vi.mock('@/composables/useClipboard', () => ({ useClipboard: () => ({ copyToClipboard }) }))
@@ -85,7 +85,7 @@ describe('ModelPlazaContent', () => {
   })
 
   it('官方价只在有折扣时划线', () => {
-    const struck = (rate: number) => mountPlaza([group({ rate_multiplier: rate })]).get('[data-section="official"]').find('.line-through').exists()
+    const struck = (rate: number) => mountPlaza([group({ rate_multiplier: rate })]).get('[data-official="input"]').classes('line-through')
     expect(struck(0.5)).toBe(true)
     expect(struck(1)).toBe(false)
     expect(struck(1.2)).toBe(false)
@@ -95,6 +95,25 @@ describe('ModelPlazaContent', () => {
     const paid = mountPlaza([group()]).get('[data-section="paid"]')
     expect(paid.get('[data-price="cache"]').text()).toBe('$0.30')
     expect(paid.get('[data-price="cache-write"]').text()).toContain('$3.75')
+  })
+
+  it('官方价按档配对列在现价下方;档位不一致时单独标注档位', () => {
+    const tiers = [interval({ max_tokens: 200_000, input_price: 3e-6 }), interval({ min_tokens: 200_000, input_price: 6e-6 })]
+    const m = model({ pricing: pricing({ intervals: tiers }) })
+    m.official_pricing!.intervals = tiers
+    const order = (w: Wrapper) => w.findAll('[data-price="input"], [data-official="input"]').map((e) => e.text())
+    expect(order(mountPlaza([group({ rate_multiplier: 0.5, models: [m] })]))).toEqual(['$1.50', '$3.00', '$3.00', '$6.00'])
+
+    const baseOnly = mountPlaza([group({ rate_multiplier: 0.5, long_context_pricing_enabled: false, models: [{ ...m, pricing: pricing() }] })])
+    expect(order(baseOnly)).toEqual(['$1.50', '$3.00', '$6.00'])
+    expect(baseOnly.get('[data-section="paid"]').text()).toContain('>200K')
+  })
+
+  it('官方未收录时不显示官方价;按图计费的官方价仅作参考', () => {
+    expect(mountPlaza([group({ models: [model({ official_pricing: null })] })]).find('[data-official]').exists()).toBe(false)
+    const image = mountPlaza([group({ rate_multiplier: 0.5, models: [model({ pricing: pricing({ billing_mode: 'image', per_request_price: 0.2 }) })] })])
+    expect(image.get('[data-official="reference"]').text()).toContain('$15.00')
+    expect(image.find('.line-through').exists()).toBe(false)
   })
 
   it('分时行与高峰说明', () => {
