@@ -140,9 +140,31 @@ const hovered = ref(false)
 // submit button, pagination arrow, or toolbar action.
 const liftPx = ref(0)
 const LIFT_AMOUNT = 72           // how high to jump when there is an obstacle
-const DETECT_SIZE = 240          // px from the bottom-right corner to scan
-const REST_RIGHT_INSET = 40      // ignore the exact column reserved for the bubble itself
-const MIN_LIFT_INTERVAL_MS = 250 // throttle
+const DETECT_SIZE = 320          // px from the bottom-right corner to scan
+// NOTE: do NOT exclude the right column; the bubble itself is excluded via
+// data-support-widget, and we want to catch buttons that sit directly behind
+// the bubble (same row as pagination arrows).
+const MIN_LIFT_INTERVAL_MS = 180 // throttle
+
+// Elements that count as "something the user may want to click near the
+// bottom-right"; if any intersects the bubble's would-be footprint, we lift.
+const OBSTACLE_SELECTOR = [
+  'button',
+  'a[href]',
+  'input:not([type="hidden"])',
+  'select',
+  'textarea',
+  '[role="button"]',
+  '[role="toolbar"]',
+  '[role="navigation"]',
+  '[data-support-avoid]',
+  '.pagination',
+  '.pagination button',
+  '.pagination a',
+  '.btn',
+  'nav button',
+  'nav a'
+].join(',')
 
 let lastRunAt = 0
 let scheduled = false
@@ -164,21 +186,18 @@ function scheduleMeasure(immediate = false) {
   }
 }
 
-function elementHits(el: Element): boolean {
+function elementHits(el: Element, zone: { l: number; t: number; r: number; b: number }): boolean {
   if (!el || !(el instanceof HTMLElement)) return false
   // Skip anything from the support widget itself.
   if (el.closest('[data-support-widget], .support-bubble-root')) return false
+  // Skip invisible nodes (display:none, visibility:hidden).
+  const style = window.getComputedStyle(el)
+  if (style.visibility === 'hidden' || style.display === 'none' || style.pointerEvents === 'none') return false
   const r = el.getBoundingClientRect()
-  if (r.width === 0 || r.height === 0) return false
-  const vw = window.innerWidth
-  const vh = window.innerHeight
-  // Zone: bottom-right corner, excluding the thin column where the bubble lives.
-  const zoneLeft = vw - DETECT_SIZE
-  const zoneTop = vh - DETECT_SIZE
-  const zoneRight = vw - REST_RIGHT_INSET
-  const zoneBottom = vh
-  const hitH = r.right > zoneLeft && r.left < zoneRight
-  const hitV = r.bottom > zoneTop && r.top < zoneBottom
+  if (r.width < 4 || r.height < 4) return false
+  // Rectangle-vs-rectangle intersection with the bubble footprint.
+  const hitH = r.right > zone.l && r.left < zone.r
+  const hitV = r.bottom > zone.t && r.top < zone.b
   return hitH && hitV
 }
 
@@ -190,17 +209,21 @@ function measure() {
   }
   const vw = window.innerWidth
   const vh = window.innerHeight
-  // Sample a point near the would-be bubble position to find the top-most
-  // interactive element behind it.
-  const sampleX = vw - 48
-  const sampleY = vh - 36
-  const stack = (document.elementsFromPoint?.(sampleX, sampleY) ?? []) as Element[]
-  let hit = stack.some(elementHits)
-  if (!hit) {
-    // Also check a wider point further left (for pagination arrows that sit
-    // more inward from the viewport edge).
-    const stack2 = (document.elementsFromPoint?.(vw - 140, vh - 40) ?? []) as Element[]
-    hit = stack2.some(elementHits)
+  // The bubble (expanded or collapsed) occupies right ~20px .. ~76px, bottom 0..60.
+  // We check a slightly inflated zone around that footprint plus to the left,
+  // so we catch pagination arrows / submit buttons sitting next to the bubble.
+  const zone = {
+    l: vw - DETECT_SIZE,
+    t: vh - DETECT_SIZE,
+    r: vw,
+    b: vh
+  }
+  // Query *every* potential obstacle once. This is cheap because the browser
+  // evaluates the selector against indexed node collections.
+  const candidates = document.querySelectorAll(OBSTACLE_SELECTOR)
+  let hit = false
+  for (const el of candidates) {
+    if (elementHits(el, zone)) { hit = true; break }
   }
   const target = hit ? LIFT_AMOUNT : 0
   if (liftPx.value !== target) liftPx.value = target
