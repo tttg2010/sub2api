@@ -39,6 +39,7 @@ type gateUSDTRuntime struct {
 	address   string
 	tolerance int64
 	accept    bool
+	minUSD    int64 // replaces the shared minimum recharge when positive
 }
 
 // gateCredential returns false when the value is misconfigured. An absent value
@@ -78,6 +79,14 @@ func loadGateUSDT(db *sql.DB) *gateUSDTRuntime {
 		slog.Error("USDT disabled: invalid TRON address or unreadable TronGrid API key")
 		return g
 	}
+	if raw := strings.TrimSpace(os.Getenv("USDT_TRC20_MIN_USD")); raw != "" {
+		minUSD, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || minUSD < 1 || minUSD > gateMaxUSD {
+			slog.Error("USDT disabled: USDT_TRC20_MIN_USD must be a whole number of USD")
+			return g
+		}
+		g.minUSD = minUSD
+	}
 	if key == "" {
 		slog.Warn("USDT is using TronGrid without an API key; requests may be rate limited")
 	}
@@ -100,7 +109,11 @@ func (s *PaymentService) GateUSDTLimits(cfg *PaymentConfig) (bool, int64, int64)
 			return false, 0, 0
 		}
 	}
-	minAmount = math.Max(minAmount, math.Ceil(cfg.MinAmount))
+	if s.gateUSDT.minUSD > 0 {
+		minAmount = float64(s.gateUSDT.minUSD)
+	} else {
+		minAmount = math.Max(minAmount, math.Ceil(cfg.MinAmount))
+	}
 	for _, limit := range []float64{cfg.MaxAmount, cfg.DailyLimit} {
 		if limit > 0 {
 			maxAmount = math.Min(maxAmount, math.Floor(limit))

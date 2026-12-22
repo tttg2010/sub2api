@@ -38,6 +38,7 @@
 USDT_TRC20_ENABLED=false
 USDT_TRC20_SCAN_ONLY=false
 USDT_TRC20_MATCH_MODE=exact
+USDT_TRC20_MIN_USD=10
 USDT_TRC20_ADDRESS=<TRON 收款地址>
 TRONGRID_API_KEY_FILE=/etc/sub2api/trongrid-api-key
 ```
@@ -50,7 +51,7 @@ TRONGRID_API_KEY_FILE=/etc/sub2api/trongrid-api-key
 
 - 不配置 Key 也能运行，但可能被限流。配置了 `_FILE` 而文件缺失或为空时，功能保持关闭。
 - `MATCH_MODE=bounded` 允许多付不超过 `0.000100 USDT`，默认 `exact`。
-- 还需在后台开启支付，并允许余额充值。充值上下限沿用后台设置。
+- 还需在后台开启支付，并允许余额充值。`USDT_TRC20_MIN_USD` 是 USDT 单独的最低充值额，不影响其他支付方式；不设置时沿用后台最低额，填写无效值时功能保持关闭。最高额和日限额沿用后台设置。
 - 修改后需重启服务。
 
 ## 上线顺序

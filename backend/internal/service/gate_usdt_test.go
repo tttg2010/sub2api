@@ -50,7 +50,7 @@ func TestGateUSDTMicroPrecision(t *testing.T) {
 }
 
 func TestGateUSDTConfigFailsClosed(t *testing.T) {
-	for _, name := range []string{"USDT_TRC20_ENABLED", "USDT_TRC20_SCAN_ONLY", "USDT_TRC20_ADDRESS", "USDT_TRC20_MATCH_MODE", "TRONGRID_API_KEY", "TRONGRID_API_KEY_FILE"} {
+	for _, name := range []string{"USDT_TRC20_ENABLED", "USDT_TRC20_SCAN_ONLY", "USDT_TRC20_ADDRESS", "USDT_TRC20_MATCH_MODE", "USDT_TRC20_MIN_USD", "TRONGRID_API_KEY", "TRONGRID_API_KEY_FILE"} {
 		t.Setenv(name, "")
 	}
 	db := &sql.DB{}
@@ -64,6 +64,12 @@ func TestGateUSDTConfigFailsClosed(t *testing.T) {
 	require.True(t, g.accept)
 	require.NotNil(t, g.wallet)
 	require.Zero(t, g.tolerance)
+	for _, bad := range []string{"0", "-1", "1.5", "ten", "100001"} {
+		t.Setenv("USDT_TRC20_MIN_USD", bad)
+		require.Nil(t, loadGateUSDT(db).wallet, bad)
+	}
+	t.Setenv("USDT_TRC20_MIN_USD", "10")
+	require.Equal(t, int64(10), loadGateUSDT(db).minUSD)
 	path := filepath.Join(t.TempDir(), "key")
 	t.Setenv("TRONGRID_API_KEY_FILE", path)
 	require.Nil(t, loadGateUSDT(db).wallet, "missing file")
@@ -90,6 +96,14 @@ func TestGateUSDTLimits(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, int64(2), minAmount)
 	require.Equal(t, int64(50), maxAmount)
+	// The USDT minimum applies in place of the shared one, in both directions.
+	for _, shared := range []float64{100, 1} {
+		s.gateUSDT.minUSD = 10
+		ok, minAmount, _ = s.GateUSDTLimits(&PaymentConfig{Enabled: true, MinAmount: shared})
+		require.True(t, ok)
+		require.Equal(t, int64(10), minAmount)
+	}
+	s.gateUSDT.minUSD = 0
 	for _, c := range []*PaymentConfig{nil, {}, {Enabled: true, BalanceDisabled: true}, {Enabled: true, MinAmount: 10, MaxAmount: 1}, {Enabled: true, MaxAmount: math.NaN()}} {
 		ok, _, _ := s.GateUSDTLimits(c)
 		require.False(t, ok)
