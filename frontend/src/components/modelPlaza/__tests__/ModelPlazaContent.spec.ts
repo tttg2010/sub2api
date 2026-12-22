@@ -80,8 +80,8 @@ describe('ModelPlazaContent', () => {
 
   it('专属倍率划线展示原倍率', () => {
     const w = mountPlaza([group({ user_rate_multiplier: 0.8 })])
-    expect(w.get('[data-rate="original"]').text()).toBe('¥1.00')
-    expect(w.get('[data-rate="effective"]').text()).toBe('¥0.80')
+    expect(w.get('[data-rate="original"]').text()).toBe('100.00%')
+    expect(w.get('[data-rate="effective"]').text()).toBe('80.00%')
   })
 
   it('官方价只在有折扣时划线', () => {

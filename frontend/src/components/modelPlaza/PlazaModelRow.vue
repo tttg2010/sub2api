@@ -81,7 +81,7 @@
       </template>
     </section>
 
-    <!-- 倍率 -->
+    <!-- 折扣 -->
     <section
       class="area-rate flex flex-col justify-center bg-rose-50 px-5 py-5 dark:bg-rose-500/10"
       data-section="rate"

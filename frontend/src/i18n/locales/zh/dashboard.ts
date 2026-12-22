@@ -672,7 +672,7 @@ export default {
     empty: '暂无可展示的分组',
     loadFailed: '加载模型广场失败',
     noSearchResult: '没有匹配的模型',
-    anonymousHint: '登录后可查看你的专属分组与专属倍率',
+    anonymousHint: '登录后可查看你的专属分组与专属折扣',
     filters: {
       platformLabel: '平台',
       groupLabel: '分组',
@@ -683,8 +683,8 @@ export default {
     },
     sort: {
       label: '排序方式',
-      rateAsc: '按倍率升序',
-      rateDesc: '按倍率降序',
+      rateAsc: '按折扣升序',
+      rateDesc: '按折扣降序',
       priceAsc: '按实付输出价升序',
       priceDesc: '按实付输出价降序'
     },
@@ -715,11 +715,11 @@ export default {
         '按 {timezone} 时间，仅工作日（周一至周五）在该时段内发起的请求按本行价格计费，周末全天按标准价',
       timePricingRowHintPeak: '；本行价格未含高峰倍率，与高峰时段 {window} 重叠的部分实付再乘 ×{multiplier}',
       timePricingWeekdays: '工作日',
-      timePricingRateHint: '生效倍率 {rate} × 时段倍率 {multiplier}',
+      timePricingRateHint: '折扣 {rate} × 时段倍率 {multiplier}',
       paidPrice: 'Paid price',
       currentPrice: '现价',
       officialPrice: '官方价',
-      rate: '倍率',
+      rate: '折扣',
       unitPerMillion: 'per 1M tokens',
       perUnitRequest: '/ 次',
       perUnitImage: '/ 张',

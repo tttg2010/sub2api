@@ -92,11 +92,11 @@ export function formatMoney(value: number | null | undefined, scale = 1): string
   return n > 0 && Number(text) === 0 ? '<$0.01' : `$${text}`
 }
 
-/** 倍率以 ¥ 展示:至少 2 位小数,更小的倍率保留至 6 位(0.0156 → ¥0.0156),避免舍入后失真。 */
+/** 折扣 = 倍率的百分比(0.18 → 18.00%,即按 18% 计价):至少 2 位小数,更细的保留至 4 位。 */
 export function formatRate(rate: number | null | undefined): string {
   if (rate == null || !Number.isFinite(rate)) return '-'
-  const [integer, fraction = ''] = rate.toFixed(6).replace(/0+$/, '').split('.')
-  return `¥${integer}.${fraction.padEnd(2, '0')}`
+  const [integer, fraction = ''] = (rate * 100).toFixed(4).replace(/0+$/, '').split('.')
+  return `${integer}.${fraction.padEnd(2, '0')}%`
 }
 
 function trimZero(n: number): string {

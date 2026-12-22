@@ -23,15 +23,16 @@ describe('价格与倍率', () => {
     expect(replacedRate(entry(model(), { rate_multiplier: 1, user_rate_multiplier: 1 }))).toBeNull()
   })
 
-  it('格式化:两位小数、不足一分、空值与倍率', () => {
+  it('格式化:两位小数、不足一分、空值与折扣百分比', () => {
     expect(formatMoney(0)).toBe('$0.00')
     expect(formatMoney(0.002)).toBe('<$0.01')
     expect(formatMoney(null)).toBe('-')
-    expect(formatRate(0.0156)).toBe('¥0.0156')
-    expect(formatRate(0.2)).toBe('¥0.20')
-    expect(formatRate(1)).toBe('¥1.00')
-    expect(formatRate(10)).toBe('¥10.00')
-    expect(formatRate(0)).toBe('¥0.00')
+    expect(formatRate(0.0156)).toBe('1.56%')
+    expect(formatRate(0.2)).toBe('20.00%')
+    expect(formatRate(1)).toBe('100.00%')
+    expect(formatRate(10)).toBe('1000.00%')
+    expect(formatRate(0)).toBe('0.00%')
+    expect(formatRate(0.00125)).toBe('0.125%')
     expect(formatRate(undefined)).toBe('-')
   })
 
