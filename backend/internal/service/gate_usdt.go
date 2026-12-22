@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Wei-Shaw/sub2api/internal/payment/gatewallet"
+	"github.com/Wei-Shaw/sub2api/internal/payment/tronwallet"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 )
 
@@ -22,12 +22,15 @@ const (
 	gateOrderLimit       = 12
 )
 
-// No payment.Provider here: neither notifications nor gateway refunds are
-// valid for account deposits. Only this read-only client sees the credentials.
+// USDT is received by a self-custody TRON wallet (imToken) and matched against
+// confirmed on-chain transfers. The "gate" names and gate_usdt_* tables predate
+// that and are kept because the tables already exist in production.
+//
+// No payment.Provider here: neither notifications nor gateway refunds apply.
 type gateDepositReader interface {
-	CheckDepositsEnabled(context.Context) error
-	Address(context.Context) (string, error)
-	Deposits(context.Context, int64, int64) ([]gatewallet.Deposit, error)
+	Healthy(context.Context) error
+	Deposits(ctx context.Context, address string, from, to int64) ([]tronwallet.Deposit, error)
+	Verify(context.Context, tronwallet.Deposit) error
 }
 
 type gateUSDTRuntime struct {
@@ -38,42 +41,49 @@ type gateUSDTRuntime struct {
 	accept    bool
 }
 
-func gateCredential(name string) string {
+// gateCredential returns false when the value is misconfigured. An absent value
+// is valid: TronGrid also serves unauthenticated, rate-limited requests.
+func gateCredential(name string) (string, bool) {
 	value := strings.TrimSpace(os.Getenv(name))
 	if path := strings.TrimSpace(os.Getenv(name + "_FILE")); path != "" {
 		if value != "" { // Ambiguous rotation: fail closed.
-			return ""
+			return "", false
 		}
 		b, err := os.ReadFile(path)
 		if err != nil {
-			return ""
+			return "", false
 		}
-		value = strings.TrimSpace(string(b))
+		if value = strings.TrimSpace(string(b)); value == "" {
+			return "", false
+		}
 	}
 	if len(value) > 512 || strings.ContainsAny(value, " \t\r\n") {
-		return ""
+		return "", false
 	}
-	return value
+	return value, true
 }
 
 // Keep credentials out of the generic payment provider JSON and admin APIs.
 // Disabled installations still have access to historical orders.
 func loadGateUSDT(db *sql.DB) *gateUSDTRuntime {
 	g := &gateUSDTRuntime{db: db}
-	enabled := os.Getenv("GATE_USDT_ENABLED") == "true"
-	scanOnly := os.Getenv("GATE_USDT_SCAN_ONLY") == "true"
+	enabled := os.Getenv("USDT_TRC20_ENABLED") == "true"
+	scanOnly := os.Getenv("USDT_TRC20_SCAN_ONLY") == "true"
 	if !enabled && !scanOnly {
 		return g
 	}
-	address := strings.TrimSpace(os.Getenv("GATE_USDT_ADDRESS"))
-	key, secret := gateCredential("GATE_USDT_API_KEY"), gateCredential("GATE_USDT_SECRET")
-	if db == nil || !gatewallet.ValidAddress(address) || key == "" || secret == "" {
-		slog.Error("Gate USDT disabled: missing credentials or invalid dedicated TRON address")
+	address := strings.TrimSpace(os.Getenv("USDT_TRC20_ADDRESS"))
+	key, ok := gateCredential("TRONGRID_API_KEY")
+	if db == nil || !ok || !tronwallet.ValidAddress(address) {
+		slog.Error("USDT disabled: invalid TRON address or unreadable TronGrid API key")
 		return g
 	}
-	g.address, g.wallet = address, gatewallet.New(key, secret)
+	if key == "" {
+		slog.Warn("USDT is using TronGrid without an API key; requests may be rate limited")
+	}
+	g.address, g.wallet = address, tronwallet.New(key)
 	g.accept = enabled && !scanOnly
-	if os.Getenv("GATE_USDT_MATCH_MODE") == "bounded" {
+	if os.Getenv("USDT_TRC20_MATCH_MODE") == "bounded" {
 		g.tolerance = gateTolerance
 	}
 	return g

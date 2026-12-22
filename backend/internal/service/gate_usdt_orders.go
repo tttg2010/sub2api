@@ -18,6 +18,7 @@ type GateUSDTOrder struct {
 	Amount       int64      `json:"amount"` // frozen USD credit, never includes the matching tail
 	PayAmount    string     `json:"pay_amount"`
 	PaidAmount   string     `json:"paid_amount,omitempty"`
+	Credited     string     `json:"credited_amount,omitempty"` // USD actually added; differs from Amount after manual settlement
 	Network      string     `json:"network"`
 	Address      string     `json:"address,omitempty"`
 	Status       string     `json:"status"`
@@ -38,19 +39,24 @@ const gateOrderStatusSQL = `CASE
 	ELSE 'PENDING' END`
 
 const gateOrderFields = `trade_no, user_id, credit_usd, pay_micros, paid_micros, address, ` + gateOrderStatusSQL + `,
-	created_at, expires_at, paid_at, coalesce(tx_id,''), coalesce(review_reason,''), coalesce(review_tx_id,'')`
+	created_at, expires_at, paid_at, coalesce(tx_id,''), coalesce(review_reason,''), coalesce(review_tx_id,''), settled_micros`
 
 func scanGateOrder(row interface{ Scan(...any) error }, admin bool, showAddress bool) (*GateUSDTOrder, error) {
 	o := GateUSDTOrder{Network: "TRON/TRC20"}
 	var pay int64
-	var paid sql.NullInt64
+	var paid, settled sql.NullInt64
 	if err := row.Scan(&o.TradeNo, &o.UserID, &o.Amount, &pay, &paid, &o.Address, &o.Status,
-		&o.CreatedAt, &o.ExpiresAt, &o.PaidAt, &o.TxID, &o.ReviewReason, &o.ReviewTxID); err != nil {
+		&o.CreatedAt, &o.ExpiresAt, &o.PaidAt, &o.TxID, &o.ReviewReason, &o.ReviewTxID, &settled); err != nil {
 		return nil, err
 	}
 	o.PayAmount = gateAmount(pay)
 	if paid.Valid {
 		o.PaidAmount = gateAmount(paid.Int64)
+	}
+	if settled.Valid {
+		o.Credited = gateAmount(settled.Int64)
+	} else if o.Status == OrderStatusCompleted {
+		o.Credited = gateAmount(o.Amount * gateMicros)
 	}
 	if !admin {
 		o.UserID, o.ReviewReason, o.ReviewTxID = 0, "", ""
@@ -158,13 +164,9 @@ func (s *PaymentService) CreateGateUSDTOrder(ctx context.Context, userID, amount
 		return nil, infraerrors.BadRequest("INVALID_AMOUNT", "amount out of range")
 	}
 	g := s.gateUSDT
-	// Check the actual Gate account, not a default address or an address from
-	// the browser. Never hold a user row lock while performing network I/O.
-	if !g.scanHealthy(ctx) || g.wallet.CheckDepositsEnabled(ctx) != nil {
-		return nil, gateUnavailable()
-	}
-	address, err := g.wallet.Address(ctx)
-	if err != nil || address != g.address {
+	// Only quote while transfers can actually be observed. Never hold a user
+	// row lock while performing network I/O.
+	if !g.scanHealthy(ctx) || g.wallet.Healthy(ctx) != nil {
 		return nil, gateUnavailable()
 	}
 	return g.create(ctx, userID, amount, cfg.DailyLimit)

@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Wei-Shaw/sub2api/internal/payment/gatewallet"
+	"github.com/Wei-Shaw/sub2api/internal/payment/tronwallet"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/stretchr/testify/require"
 )
@@ -17,17 +17,21 @@ import (
 const gateTestAddress = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
 
 type gateTestWallet struct {
-	address  string
-	err      error
-	deposits []gatewallet.Deposit
-	scans    int
+	err       error
+	verifyErr error
+	deposits  []tronwallet.Deposit
+	scans     int
+	verified  int
 }
 
-func (w *gateTestWallet) CheckDepositsEnabled(context.Context) error { return w.err }
-func (w *gateTestWallet) Address(context.Context) (string, error)    { return w.address, w.err }
-func (w *gateTestWallet) Deposits(context.Context, int64, int64) ([]gatewallet.Deposit, error) {
+func (w *gateTestWallet) Healthy(context.Context) error { return w.err }
+func (w *gateTestWallet) Verify(context.Context, tronwallet.Deposit) error {
+	w.verified++
+	return w.verifyErr
+}
+func (w *gateTestWallet) Deposits(context.Context, string, int64, int64) ([]tronwallet.Deposit, error) {
 	w.scans++
-	return append([]gatewallet.Deposit(nil), w.deposits...), w.err
+	return append([]tronwallet.Deposit(nil), w.deposits...), w.err
 }
 
 func TestGateUSDTMicroPrecision(t *testing.T) {
@@ -46,32 +50,36 @@ func TestGateUSDTMicroPrecision(t *testing.T) {
 }
 
 func TestGateUSDTConfigFailsClosed(t *testing.T) {
-	for _, name := range []string{"ENABLED", "SCAN_ONLY", "ADDRESS", "API_KEY", "SECRET", "SECRET_FILE", "API_KEY_FILE", "MATCH_MODE"} {
-		t.Setenv("GATE_USDT_"+name, "")
+	for _, name := range []string{"USDT_TRC20_ENABLED", "USDT_TRC20_SCAN_ONLY", "USDT_TRC20_ADDRESS", "USDT_TRC20_MATCH_MODE", "TRONGRID_API_KEY", "TRONGRID_API_KEY_FILE"} {
+		t.Setenv(name, "")
 	}
 	db := &sql.DB{}
+	t.Setenv("USDT_TRC20_ADDRESS", gateTestAddress)
 	require.Nil(t, loadGateUSDT(db).wallet)
+	// Switches left over from the Gate integration must not enable anything.
 	t.Setenv("GATE_USDT_ENABLED", "true")
-	t.Setenv("GATE_USDT_API_KEY", "test-key")
-	t.Setenv("GATE_USDT_ADDRESS", gateTestAddress)
 	require.Nil(t, loadGateUSDT(db).wallet)
-	path := filepath.Join(t.TempDir(), "test-secret")
-	require.NoError(t, os.WriteFile(path, []byte("test-value\n"), 0600))
-	t.Setenv("GATE_USDT_SECRET_FILE", path)
+	t.Setenv("USDT_TRC20_ENABLED", "true")
 	g := loadGateUSDT(db)
 	require.True(t, g.accept)
 	require.NotNil(t, g.wallet)
 	require.Zero(t, g.tolerance)
-	t.Setenv("GATE_USDT_MATCH_MODE", "bounded")
-	t.Setenv("GATE_USDT_SCAN_ONLY", "true")
+	path := filepath.Join(t.TempDir(), "key")
+	t.Setenv("TRONGRID_API_KEY_FILE", path)
+	require.Nil(t, loadGateUSDT(db).wallet, "missing file")
+	require.NoError(t, os.WriteFile(path, []byte("\n"), 0600))
+	require.Nil(t, loadGateUSDT(db).wallet, "empty file")
+	require.NoError(t, os.WriteFile(path, []byte("test-value\n"), 0600))
+	t.Setenv("USDT_TRC20_MATCH_MODE", "bounded")
+	t.Setenv("USDT_TRC20_SCAN_ONLY", "true")
 	g = loadGateUSDT(db)
 	require.False(t, g.accept)
 	require.NotNil(t, g.wallet)
 	require.Equal(t, int64(100), g.tolerance)
-	t.Setenv("GATE_USDT_SECRET", "conflicting-value")
+	t.Setenv("TRONGRID_API_KEY", "conflicting-value")
 	require.Nil(t, loadGateUSDT(db).wallet)
-	t.Setenv("GATE_USDT_SECRET", "")
-	t.Setenv("GATE_USDT_ADDRESS", "bogus")
+	t.Setenv("TRONGRID_API_KEY", "")
+	t.Setenv("USDT_TRC20_ADDRESS", "bogus")
 	require.Nil(t, loadGateUSDT(db).wallet)
 }
 

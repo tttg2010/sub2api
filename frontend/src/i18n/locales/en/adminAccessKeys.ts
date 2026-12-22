@@ -247,7 +247,7 @@ export default {
       "category": "Finance"
     },
     "payment_dgate_uusdt_dread": {
-      "label": "Read Gate USDT direct-receive orders",
+      "label": "Read USDT direct-receive orders",
       "category": "Finance"
     },
     "subscriptions_dread": {

@@ -18,6 +18,12 @@ func TestGateUSDTAdminPermissionIsIndependent(t *testing.T) {
 	policy.GlobalPermissions = []string{"payment.gate_usdt.read"}
 	require.True(t, adminaccess.RouteAllowed(policy, "GET", "/api/v1/admin/payment/gate-usdt/orders"))
 	require.False(t, adminaccess.RouteAllowed(policy, "POST", "/api/v1/admin/payment/gate-usdt/orders"))
+	// No access key may credit balances, whatever it has been granted.
+	for _, p := range adminaccess.PermissionCatalog() {
+		policy.GlobalPermissions = append(policy.GlobalPermissions, p.ID)
+	}
+	require.False(t, adminaccess.RouteAllowed(policy, "POST", "/api/v1/admin/payment/gate-usdt/orders/:trade_no/settle"))
+	require.False(t, adminaccess.RouteAllowed(policy, "GET", "/api/v1/admin/payment/gate-usdt/orders/:trade_no/settlement"))
 }
 
 func TestGateUSDTNoPublicOrMutationFallback(t *testing.T) {
@@ -35,6 +41,9 @@ func TestGateUSDTNoPublicOrMutationFallback(t *testing.T) {
 		{"GET", "/payment/gate-usdt/orders/gu_123", 401},
 		{"GET", "/admin/payment/gate-usdt/orders", 403},
 		{"POST", "/admin/payment/gate-usdt/orders", 404},
+		{"POST", "/admin/payment/gate-usdt/orders/gu_123/settle", 403},
+		{"GET", "/admin/payment/gate-usdt/orders/gu_123/settlement", 403},
+		{"POST", "/payment/gate-usdt/orders/gu_123/settle", 404},
 		{"POST", "/payment/webhook/gate-usdt", 404},
 		{"POST", "/admin/payment/gate-usdt/orders/gu_123/retry", 404},
 		{"POST", "/admin/payment/gate-usdt/orders/gu_123/refund", 404},

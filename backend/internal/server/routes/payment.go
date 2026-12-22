@@ -119,10 +119,13 @@ func RegisterPaymentRoutes(
 			adminOrders.POST("/:id/refund/query", adminPaymentHandler.QueryAndFinalizeRefund)
 		}
 
-		// Gate USDT direct balance recharge orders (read-only).
+		// USDT/TRC20 balance recharge orders. The settlement routes are left out of
+		// the access-key catalog on purpose: only a signed-in admin may credit.
 		gateUSDT := adminGroup.Group("/gate-usdt")
 		{
 			gateUSDT.GET("/orders", adminPaymentHandler.ListGateUSDTOrders)
+			gateUSDT.GET("/orders/:trade_no/settlement", adminPaymentHandler.PreviewGateUSDTSettlement)
+			gateUSDT.POST("/orders/:trade_no/settle", adminPaymentHandler.SettleGateUSDTOrder)
 		}
 
 		// Subscription Plans

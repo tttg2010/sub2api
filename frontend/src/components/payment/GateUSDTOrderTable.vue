@@ -17,7 +17,7 @@
           <tr v-for="order in orders" :key="order.trade_no" class="align-top">
             <td class="min-w-[10rem] max-w-56 px-3 py-3 break-all font-mono text-xs text-gray-800 dark:text-gray-200">{{ order.trade_no }}</td>
             <td v-if="showUser" class="px-3 py-3 text-sm tabular-nums text-gray-700 dark:text-gray-300">{{ order.user_id ?? '—' }}</td>
-            <td class="px-3 py-3 text-sm tabular-nums text-gray-900 dark:text-white">{{ order.amount }} USD</td>
+            <td class="px-3 py-3 text-sm tabular-nums text-gray-900 dark:text-white">{{ order.amount }} USD<p v-if="creditDiffers(order)" class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('payment.gateUsdtOrders.credited') }}: {{ order.credited_amount }}</p></td>
             <td class="px-3 py-3 font-mono text-sm tabular-nums text-gray-900 dark:text-white">{{ order.pay_amount }}<span class="ml-1 text-xs text-gray-500">USDT</span></td>
             <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{ order.paid_amount || '—' }}</td>
             <td class="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{{ order.network }}</td>
@@ -28,7 +28,8 @@
             <td v-if="showUser" class="max-w-64 px-3 py-3 text-xs text-gray-600 dark:text-gray-300">
               <p v-if="order.review_reason">{{ order.review_reason }}</p>
               <p v-if="order.review_tx_id" class="mt-1 break-all font-mono text-gray-500 dark:text-gray-400">{{ t('payment.gateUsdtOrders.reviewTx') }}: {{ order.review_tx_id }}</p>
-              <span v-if="!order.review_reason && !order.review_tx_id">—</span>
+              <button v-if="order.status !== 'COMPLETED'" class="btn btn-secondary mt-2 whitespace-nowrap px-2.5 py-1.5 text-xs" type="button" @click="emit('settle', order)">{{ t('payment.gateUsdtOrders.settle.action') }}</button>
+              <span v-else>—</span>
             </td>
           </tr>
         </tbody>
@@ -41,6 +42,7 @@
           <div class="min-w-0">
             <p class="break-all font-mono text-xs text-gray-500 dark:text-gray-400">{{ order.trade_no }}</p>
             <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-white">{{ order.amount }} USD</p>
+            <p v-if="creditDiffers(order)" class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{{ t('payment.gateUsdtOrders.credited') }}: {{ order.credited_amount }}</p>
           </div>
           <span :class="statusClass(order.status)" class="inline-flex shrink-0 whitespace-nowrap rounded-full px-2 py-1 text-xs font-medium">{{ statusLabel(order.status) }}</span>
         </div>
@@ -54,6 +56,7 @@
           <div v-if="showUser"><dt class="text-gray-500 dark:text-gray-400">{{ t('payment.gateUsdtOrders.userId') }}</dt><dd class="mt-0.5 text-gray-800 dark:text-gray-200">{{ order.user_id ?? '—' }}</dd></div>
           <div v-if="showUser" class="col-span-2"><dt class="text-gray-500 dark:text-gray-400">{{ t('payment.gateUsdtOrders.review') }}</dt><dd class="mt-0.5 break-words text-gray-800 dark:text-gray-200">{{ order.review_reason || '—' }}<span v-if="order.review_tx_id" class="mt-1 block break-all font-mono text-gray-500">{{ order.review_tx_id }}</span></dd></div>
         </dl>
+        <button v-if="showUser && order.status !== 'COMPLETED'" class="btn btn-secondary mt-3 w-full text-sm" type="button" @click="emit('settle', order)">{{ t('payment.gateUsdtOrders.settle.action') }}</button>
       </div>
     </div>
   </div>
@@ -70,6 +73,7 @@ const props = withDefaults(defineProps<{
   showUser?: boolean
 }>(), { showUser: false })
 
+const emit = defineEmits<{ settle: [order: GateUSDTOrder] }>()
 const { t } = useI18n()
 const columns = computed(() => {
   const result = [
@@ -89,6 +93,10 @@ const columns = computed(() => {
   if (props.showUser) result.push({ key: 'review', label: t('payment.gateUsdtOrders.review') })
   return result
 })
+
+function creditDiffers(order: GateUSDTOrder): boolean {
+  return order.credited_amount != null && Number(order.credited_amount) !== order.amount
+}
 
 function formatDate(value: string): string {
   const parsed = new Date(value)

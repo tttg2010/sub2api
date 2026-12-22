@@ -76,7 +76,7 @@
             </div>
           </div>
         </div>
-        <GateUSDTOrderTable :orders="gateOrders" :loading="gateLoading" show-user />
+        <GateUSDTOrderTable :orders="gateOrders" :loading="gateLoading" show-user @settle="settlingOrder = $event" />
         <Pagination v-if="gatePagination.total > 0" :page="gatePagination.page" :total="gatePagination.total" :page-size="gatePagination.page_size" :page-size-options="[10, 20, 50, 100]" @update:page="handleGatePageChange" @update:pageSize="handleGatePageSizeChange" />
       </template>
     </div>
@@ -133,6 +133,7 @@
       </div>
     </BaseDialog>
 
+    <GateUSDTSettleDialog :order="settlingOrder" @close="settlingOrder = null" @settled="handleGateSettled" />
     <AdminRefundDialog :show="showRefundDialog" :order="selectedOrder" :submitting="refundSubmitting" :require-force="refundRequireForce" :warning="refundWarning" @confirm="handleRefund" @cancel="closeRefundDialog" />
   </AppLayout>
 </template>
@@ -155,6 +156,7 @@ import AdminRefundDialog from '@/components/admin/payment/AdminRefundDialog.vue'
 import OrderStatusBadge from '@/components/payment/OrderStatusBadge.vue'
 import OrderTable from '@/components/payment/OrderTable.vue'
 import GateUSDTOrderTable from '@/components/payment/GateUSDTOrderTable.vue'
+import GateUSDTSettleDialog from '@/components/admin/payment/GateUSDTSettleDialog.vue'
 import { currencySymbol } from '@/components/payment/currency'
 
 interface AuditLog {
@@ -186,6 +188,7 @@ const currentOrderTab = ref<'regular' | 'gate-usdt'>('regular')
 const gateLoading = ref(false)
 const gateOrders = ref<GateUSDTOrder[]>([])
 const gateStatusFilter = ref('')
+const settlingOrder = ref<GateUSDTOrder | null>(null)
 const gatePagination = reactive({ page: 1, page_size: 20, total: 0 })
 
 function paymentAmountSymbol(order: PaymentOrder | null | undefined): string {
@@ -252,6 +255,11 @@ async function fetchGateOrders() {
   }
 }
 
+function handleGateSettled() {
+  settlingOrder.value = null
+  appStore.showSuccess(t('payment.gateUsdtOrders.settle.success'))
+  void fetchGateOrders()
+}
 function handleGatePageChange(page: number) { gatePagination.page = page; void fetchGateOrders() }
 function handleGatePageSizeChange(size: number) { gatePagination.page_size = size; gatePagination.page = 1; void fetchGateOrders() }
 

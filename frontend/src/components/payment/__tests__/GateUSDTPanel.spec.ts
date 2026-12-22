@@ -90,6 +90,19 @@ describe('GateUSDTPanel', () => {
     wrapper.unmount()
   })
 
+  it.each([['iPhone', true], ['Windows NT 10.0', false]])('offers imToken only on mobile: %s', async (agent, visible) => {
+    const spy = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(`Mozilla/5.0 (${agent})`)
+    gateApi.getMyOrders.mockResolvedValue({ data: { items: [pendingOrder()] } })
+    gateApi.getOrder.mockResolvedValue({ data: pendingOrder() })
+    const wrapper = mount(GateUSDTPanel, { props: { enabled: true } })
+    await flushPromises()
+    const entry = wrapper.find('[data-testid="imtoken-entry"] a')
+    expect(entry.exists()).toBe(visible)
+    if (visible) expect(entry.attributes('href')).toBe('imtokenv2://navigate/AssetsTab')
+    wrapper.unmount()
+    spy.mockRestore()
+  })
+
   it('refreshes an active order and clears a transient polling error after recovery', async () => {
     gateApi.getMyOrders.mockResolvedValue({ data: { items: [pendingOrder()], total: 1 } })
     gateApi.getOrder.mockResolvedValueOnce({ data: pendingOrder() })
