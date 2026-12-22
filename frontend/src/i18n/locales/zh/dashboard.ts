@@ -666,7 +666,8 @@ export default {
   // Model Plaza (public group/model pricing showcase)
   modelPlaza: {
     title: '模型广场',
-    description: '按分组浏览可用模型与价格',
+    allModels: '全部模型',
+    seriesTitle: '{name} 系列',
     loading: '加载中...',
     empty: '暂无可展示的分组',
     loadFailed: '加载模型广场失败',
@@ -675,31 +676,35 @@ export default {
     filters: {
       platformLabel: '平台',
       groupLabel: '分组',
-      rateLabel: '倍率',
-      modelLabel: '模型',
-      searchPlaceholder: '搜索模型名称',
-      all: '全部'
+      searchPlaceholder: '搜索模型名称或 ID...',
+      clearSearch: '清空搜索',
+      allPlatforms: '全部平台',
+      allGroups: '全部分组'
+    },
+    sort: {
+      label: '排序方式',
+      rateAsc: '按倍率升序',
+      rateDesc: '按倍率降序',
+      priceAsc: '按实付输出价升序',
+      priceDesc: '按实付输出价降序'
     },
     badges: {
       exclusive: '专属分组',
-      subscription: '订阅'
+      subscription: '订阅',
+      baseTierOnly: '仅按基础档计费'
     },
     detail: {
-      noModels: '该分组暂未配置模型',
       noPricing: '未配置定价',
-      peakNote: '高峰时段 {window} 计费倍率 ×{multiplier}',
+      peakNote: '高峰时段 {window}',
       longContextDisabledNote: '该分组未启用长上下文阶梯计费，超阈值请求仍按基础档计费，官方阶梯仅供参考'
     },
     table: {
-      model: '模型',
       copyModelId: '复制模型 ID {model}',
-      input: '输入',
-      output: '输出',
-      cache: '缓存',
-      cacheWrite: '写入',
-      cacheRead: '读取',
-      cacheWriteShort: '写',
-      cacheReadShort: '读',
+      input: 'Input',
+      output: 'Output',
+      cache: 'Cache',
+      cacheWrite: '缓存写入',
+      cacheRead: '缓存读取',
       tierHint: '按单次请求的总上下文（输入 + 缓存写入 + 缓存读取）所在档位对整单计价',
       tierHintMarginal: '仅超过阈值的部分按该档计价，输出不加价',
       reasoningMultiplierBadge: '{effort} ×{multiplier}',
@@ -711,15 +716,14 @@ export default {
       timePricingRowHintPeak: '；本行价格未含高峰倍率，与高峰时段 {window} 重叠的部分实付再乘 ×{multiplier}',
       timePricingWeekdays: '工作日',
       timePricingRateHint: '生效倍率 {rate} × 时段倍率 {multiplier}',
-      paidPrice: '实付价格(折后)',
-      officialPrice: '官方价格',
+      paidPrice: 'Paid price',
+      officialPrice: 'Official price',
       rate: '折扣倍率',
-      unitPerMillion: '$ / 1M token',
+      unitPerMillion: 'per 1M tokens',
       perUnitRequest: '/ 次',
       perUnitImage: '/ 张',
       perRequest: '按次计费',
-      perImage: '按图片计费',
-      tooSmall: '<{min}'
+      perImage: '按图片计费'
     },
     nav: {
       login: '登录',

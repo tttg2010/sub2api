@@ -661,7 +661,8 @@ export default {
   // Model Plaza (public group/model pricing showcase)
   modelPlaza: {
     title: 'Model Plaza',
-    description: 'Browse available models and pricing by group',
+    allModels: 'All models',
+    seriesTitle: '{name} series',
     loading: 'Loading...',
     empty: 'No groups to display',
     loadFailed: 'Failed to load model plaza',
@@ -670,31 +671,35 @@ export default {
     filters: {
       platformLabel: 'Platform',
       groupLabel: 'Group',
-      rateLabel: 'Rate',
-      modelLabel: 'Model',
-      searchPlaceholder: 'Search models',
-      all: 'All'
+      searchPlaceholder: 'Search model name or ID...',
+      clearSearch: 'Clear search',
+      allPlatforms: 'All platforms',
+      allGroups: 'All groups'
+    },
+    sort: {
+      label: 'Sort by',
+      rateAsc: 'Rate: low to high',
+      rateDesc: 'Rate: high to low',
+      priceAsc: 'Output price: low to high',
+      priceDesc: 'Output price: high to low'
     },
     badges: {
       exclusive: 'Exclusive',
-      subscription: 'Subscription'
+      subscription: 'Subscription',
+      baseTierOnly: 'Base tier only'
     },
     detail: {
-      noModels: 'No models configured for this group',
       noPricing: 'Pricing not configured',
-      peakNote: 'Peak hours {window}: billing rate ×{multiplier}',
+      peakNote: 'Peak hours {window}',
       longContextDisabledNote: 'Long-context tier pricing is disabled for this group: requests above the threshold are billed at the base tier; official tiers are for reference only'
     },
     table: {
-      model: 'Model',
       copyModelId: 'Copy model ID {model}',
       input: 'Input',
       output: 'Output',
       cache: 'Cache',
-      cacheWrite: 'Write',
-      cacheRead: 'Read',
-      cacheWriteShort: 'W',
-      cacheReadShort: 'R',
+      cacheWrite: 'Cache write',
+      cacheRead: 'Cache read',
       tierHint: 'The whole request is billed at the tier matching its total context (input + cache write + cache read)',
       tierHintMarginal: 'Only the portion above the threshold is billed at this tier; output is unaffected',
       reasoningMultiplierBadge: '{effort} ×{multiplier}',
@@ -707,15 +712,14 @@ export default {
         '; prices in this row exclude the peak-hour rate — where this period overlaps the peak hours {window}, the overlapping portion is additionally multiplied by ×{multiplier}',
       timePricingWeekdays: 'Weekdays',
       timePricingRateHint: 'Effective rate {rate} × period multiplier {multiplier}',
-      paidPrice: 'Your Price (Discounted)',
-      officialPrice: 'Official Price',
+      paidPrice: 'Paid price',
+      officialPrice: 'Official price',
       rate: 'Rate',
-      unitPerMillion: '$ / 1M tokens',
+      unitPerMillion: 'per 1M tokens',
       perUnitRequest: '/ request',
       perUnitImage: '/ image',
       perRequest: 'Per request',
-      perImage: 'Per image',
-      tooSmall: '<{min}'
+      perImage: 'Per image'
     },
     nav: {
       login: 'Sign In',
