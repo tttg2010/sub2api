@@ -220,6 +220,11 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 	if groupPlatform == service.PlatformGemini && selectionSessionHash != "" {
 		selectionSessionHash = "gemini:" + selectionSessionHash
 	}
+	user25ContextState, err := h.prepareUser25ContextState(c, subject.UserID, apiKey.GroupID)
+	if err != nil {
+		h.responsesErrorResponse(c, http.StatusBadRequest, "invalid_request_error", err.Error())
+		return
+	}
 	stickyGuard := newStickySessionRollbackGuard(h.gatewayService, selectionSessionHash)
 	defer func() {
 		stickyGuard.RollbackIfUnserved(requestCtx, reqLog)
@@ -505,6 +510,15 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 				forwardBody = cappedBody
 			}
 		}
+		if handoffBody, injected, handoffErr := h.maybeInjectUser25ContextResponses(c, subject.UserID, user25ContextState, account.ID, forwardBody); handoffErr != nil {
+			if accountReleaseFunc != nil {
+				accountReleaseFunc()
+			}
+			h.responsesErrorResponse(c, http.StatusConflict, "context_handoff_unavailable", handoffErr.Error())
+			return
+		} else if injected {
+			forwardBody = handoffBody
+		}
 		var result *service.ForwardResult
 		// 池委派 OpenAI 网关链时的原始结果：按 OpenAI 口径入账（见 submitDelegatedOpenAIUsage）。
 		var delegatedResult *service.OpenAIForwardResult
@@ -696,6 +710,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		} else {
 			submitForwardUsage(result)
 		}
+		h.commitUser25ContextAfterSuccess(c, subject.UserID, user25ContextState, account.ID)
 		return
 	}
 }

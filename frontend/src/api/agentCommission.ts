@@ -172,6 +172,21 @@ export const agentCommissionAdminAPI = {
     apiClient
       .patch<Agent>(`/admin/agent-commission/agents/${id}/status`, { status })
       .then(r => r.data),
+  // V1.2 管理员编辑代理档案：字段 undefined 代表「不改」，由服务端按 PATCH 语义合并
+  updateAgent: (
+    id: number,
+    body: {
+      name?: string
+      allow_min_rate_bp?: number
+      allow_max_rate_bp?: number
+      default_sale_rate_bp?: number
+      contact?: string
+      notes?: string
+      contract_version?: string
+      payout_account?: string
+    }
+  ) =>
+    apiClient.patch<Agent>(`/admin/agent-commission/agents/${id}`, body).then(r => r.data),
   createOffer: (
     id: number,
     body: { label: string; sale_rate_bp: number; max_uses?: number }

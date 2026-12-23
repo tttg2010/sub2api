@@ -12,7 +12,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/klauspost/compress/zstd"
+	"go.uber.org/zap"
 )
 
 const (
@@ -21,8 +23,9 @@ const (
 	jsonUTF8BOMLen            = 3
 	// maxDecompressedBodySize limits the decompressed request body to 64 MB
 	// to prevent decompression bomb attacks.
-	maxDecompressedBodySize  = 64 << 20
-	maxRequestZstdWindowSize = 8 << 20
+	maxDecompressedBodySize      = 64 << 20
+	maxRequestZstdWindowSize     = 8 << 20
+	slowRequestBodyReadThreshold = time.Second
 )
 
 // PrereadBody 回填已读取完成的请求体：作为 io.ReadCloser 可被再次顺序消费
@@ -117,6 +120,7 @@ func readRequestBodyWithBudget(req *http.Request) (requestBodyBuffer, error) {
 		}
 		return requestBodyBuffer{}, err
 	}
+	logSlowRequestBodyRead(req, startedAt, int64(len(raw.data)))
 
 	enc := strings.ToLower(strings.TrimSpace(req.Header.Get("Content-Encoding")))
 	if enc == "" || enc == "identity" {
@@ -134,6 +138,24 @@ func readRequestBodyWithBudget(req *http.Request) (requestBodyBuffer, error) {
 	req.ContentLength = int64(len(decoded.data))
 
 	return decoded, nil
+}
+
+// logSlowRequestBodyRead records only payload-free timing for the first actual
+// network/body read. PrereadBody returns above and therefore cannot double-count
+// a request that was already consumed by an earlier middleware.
+func logSlowRequestBodyRead(req *http.Request, startedAt time.Time, bytesRead int64) {
+	if req == nil || !shouldLogSlowRequestBodyRead(time.Since(startedAt)) {
+		return
+	}
+	logger.FromContext(req.Context()).Warn("gateway.request_body_read_slow",
+		zap.Int64("read_ms", time.Since(startedAt).Milliseconds()),
+		zap.Int64("body_bytes", bytesRead),
+		zap.String("content_encoding", RequestContentEncodingCategory(req.Header.Get("Content-Encoding"))),
+	)
+}
+
+func shouldLogSlowRequestBodyRead(elapsed time.Duration) bool {
+	return elapsed >= slowRequestBodyReadThreshold
 }
 
 // Read bounded chunks as bytes arrive, then assemble the exact-size result.

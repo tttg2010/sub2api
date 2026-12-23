@@ -136,6 +136,94 @@ func (s *AgentCommissionService) UpdateAgentStatus(ctx context.Context, in Updat
 	return s.repo.UpdateAgent(ctx, a)
 }
 
+// UpdateAgentProfileInput 管理员修改代理档案的可变字段。零值字段表示不改。
+// 折扣区间以基点传递，和 CreateAgent 保持一致：3000 = 3 折。
+// 强约束：
+//   - 0 < AllowMinRateBp ≤ DefaultSaleRateBp ≤ AllowMaxRateBp ≤ 10000
+//   - AllowMinRateBp 必须 ≥ 平台结算底价 (settings.agent_default_base_rate_bp)，
+//     否则代理报价无利润空间
+//
+// 兼容只传部分字段的 PATCH 语义：nil 或 0 视为「不改」。
+type UpdateAgentProfileInput struct {
+	AgentID            int64
+	Name               *string
+	AllowMinRateBp     *int
+	AllowMaxRateBp     *int
+	DefaultSaleRateBp  *int
+	Contact            *string
+	Notes              *string
+	ContractVersion    *string
+	PayoutAccount      *string
+}
+
+// UpdateAgentProfile 修改代理档案。
+// 终止态代理拒绝修改，避免审计上代理"死后复生"。
+func (s *AgentCommissionService) UpdateAgentProfile(ctx context.Context, in UpdateAgentProfileInput) (*Agent, error) {
+	if in.AgentID <= 0 {
+		return nil, infraerrors.BadRequest("AGENT_ID_REQUIRED", "agent id is required")
+	}
+	a, err := s.repo.GetAgent(ctx, in.AgentID)
+	if err != nil {
+		return nil, err
+	}
+	if a.Status == AgentStatusTerminated {
+		return nil, infraerrors.BadRequest("AGENT_TERMINATED", "terminated agent cannot be edited")
+	}
+
+	// 按 PATCH 语义合并字段
+	if in.Name != nil {
+		name := strings.TrimSpace(*in.Name)
+		if name == "" {
+			return nil, infraerrors.BadRequest("AGENT_NAME_REQUIRED", "name is required")
+		}
+		a.Name = name
+	}
+	if in.AllowMinRateBp != nil {
+		a.AllowMinRateBp = *in.AllowMinRateBp
+	}
+	if in.AllowMaxRateBp != nil {
+		a.AllowMaxRateBp = *in.AllowMaxRateBp
+	}
+	if in.DefaultSaleRateBp != nil {
+		a.DefaultSaleRateBp = *in.DefaultSaleRateBp
+	}
+	if in.Contact != nil {
+		a.Contact = strings.TrimSpace(*in.Contact)
+	}
+	if in.Notes != nil {
+		a.Notes = strings.TrimSpace(*in.Notes)
+	}
+	if in.ContractVersion != nil {
+		a.ContractVersion = strings.TrimSpace(*in.ContractVersion)
+	}
+	if in.PayoutAccount != nil {
+		a.PayoutAccount = strings.TrimSpace(*in.PayoutAccount)
+	}
+
+	// 自洽校验：min ≤ default ≤ max，全部落在 (0, 10000]。
+	if a.AllowMinRateBp <= 0 || a.AllowMinRateBp > 10000 ||
+		a.AllowMaxRateBp <= 0 || a.AllowMaxRateBp > 10000 ||
+		a.AllowMinRateBp > a.AllowMaxRateBp {
+		return nil, ErrAgentRateOutOfRange
+	}
+	if a.DefaultSaleRateBp < a.AllowMinRateBp || a.DefaultSaleRateBp > a.AllowMaxRateBp {
+		return nil, ErrAgentRateOutOfRange
+	}
+
+	// 平台结算底价下限：代理报价必须留出利润，且不得低于设置里的底价。
+	baseRate := s.settingService.GetAgentDefaultBaseRateBp(ctx)
+	if a.AllowMinRateBp < baseRate {
+		return nil, ErrAgentRateOutOfRange
+	}
+
+	updated, err := s.repo.UpdateAgent(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	updated.BaseRateBp = baseRate
+	return updated, nil
+}
+
 // GetAgent 读取代理档案；会把设置里的默认底价合并进来。
 func (s *AgentCommissionService) GetAgent(ctx context.Context, id int64) (*Agent, error) {
 	a, err := s.repo.GetAgent(ctx, id)

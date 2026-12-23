@@ -1118,6 +1118,13 @@ func (s *GatewayService) GenerateSessionHash(parsed *ParsedRequest) string {
 
 	// 3. 最后 fallback: 使用 session上下文 + system + 所有消息的完整摘要串
 	var combined strings.Builder
+	// 多模型探测常复用同一句短消息。仅隔离此类弱绑定，避免跨模型挤到同一账号；
+	// 同模型重试仍稳定，显式会话、缓存控制和稳定锚点已在上面优先返回。
+	if isShortAnthropicProbeCandidate(parsed) {
+		combined.WriteString("anthropic-short-model-v1|")
+		combined.WriteString(strconv.Quote(parsed.Model))
+		combined.WriteByte('|')
+	}
 	// 混入请求上下文区分因子，避免不同用户相同消息产生相同 hash
 	if parsed.SessionContext != nil {
 		_, _ = combined.WriteString(parsed.SessionContext.ClientIP)
@@ -1146,6 +1153,19 @@ func (s *GatewayService) GenerateSessionHash(parsed *ParsedRequest) string {
 	}
 
 	return ""
+}
+
+func isShortAnthropicProbeCandidate(p *ParsedRequest) bool {
+	if p.protocol != domain.PlatformAnthropic || p.Stream || p.Model == "" || p.MetadataUserID != "" ||
+		p.SessionContext == nil || p.Body == nil || len(p.Body.Bytes()) > 256 || len(p.SystemRaw()) != 0 {
+		return false
+	}
+	msgs := parseRawJSONView(p.MessagesRaw())
+	if !msgs.IsArray() || msgs.Get("1").Exists() || msgs.Get("0.role").String() != "user" {
+		return false
+	}
+	content := msgs.Get("0.content")
+	return content.Type == gjson.String && len(content.Str) > 0 && len(content.Str) < stableConversationAnchorMinBytes
 }
 
 // generateStableAnthropicConversationAnchorHash 生成 Anthropic 多轮对话的稳定锚点。

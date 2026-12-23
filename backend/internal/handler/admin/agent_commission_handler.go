@@ -124,6 +124,50 @@ func (h *AgentCommissionHandler) UpdateAgentStatus(c *gin.Context) {
 	response.Success(c, a)
 }
 
+// updateAgentProfileReq 字段全部可选，缺省视为不改；折扣以基点传递。
+// 零值 vs 不传的区分：允许前端传 `null` 代表不改，前端 Serializer 不发 key 的也视为不改。
+type updateAgentProfileReq struct {
+	Name              *string `json:"name"`
+	AllowMinRateBp    *int    `json:"allow_min_rate_bp"`
+	AllowMaxRateBp    *int    `json:"allow_max_rate_bp"`
+	DefaultSaleRateBp *int    `json:"default_sale_rate_bp"`
+	Contact           *string `json:"contact"`
+	Notes             *string `json:"notes"`
+	ContractVersion   *string `json:"contract_version"`
+	PayoutAccount     *string `json:"payout_account"`
+}
+
+// UpdateAgentProfile PATCH /admin/agent-commission/agents/:id
+// 管理员编辑代理档案（最低折扣、最高折扣、默认成交、联系方式、备注、合同版本、打款账号）。
+// 终止态代理不允许修改；校验由 service 层完成（min ≤ default ≤ max、不低于平台底价）。
+func (h *AgentCommissionHandler) UpdateAgentProfile(c *gin.Context) {
+	if !h.ensureEnabled(c) {
+		return
+	}
+	id, _ := strconv.ParseInt(c.Param("id"), 10, 64)
+	var req updateAgentProfileReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "invalid request: "+err.Error())
+		return
+	}
+	a, err := h.agents.UpdateAgentProfile(c.Request.Context(), service.UpdateAgentProfileInput{
+		AgentID:           id,
+		Name:              req.Name,
+		AllowMinRateBp:    req.AllowMinRateBp,
+		AllowMaxRateBp:    req.AllowMaxRateBp,
+		DefaultSaleRateBp: req.DefaultSaleRateBp,
+		Contact:           req.Contact,
+		Notes:             req.Notes,
+		ContractVersion:   req.ContractVersion,
+		PayoutAccount:     req.PayoutAccount,
+	})
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, a)
+}
+
 // ----------------------- 报价方案 ------------------------------------------------
 
 type createOfferReq struct {

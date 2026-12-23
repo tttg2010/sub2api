@@ -73,6 +73,32 @@ func geminiMsg(role string, texts ...string) map[string]any {
 	return map[string]any{"role": role, "parts": parts}
 }
 
+func TestGenerateSessionHash_ShortModelIsolation(t *testing.T) {
+	svc := stableAnchorGateway(true)
+	hash := func(model, tail string) string {
+		return svc.GenerateSessionHash(mustParseSessionHashRequest(t, `{"model":"`+model+`",`+tail+`}`, stableAnchorContext(7)))
+	}
+	const single = `"max_tokens":16,"messages":[{"role":"user","content":"ping"}]`
+	seen := map[string]bool{}
+	for _, model := range []string{"claude-opus-4-8", "claude-opus-5-5", "claude-sonnet-5", "claude-sonnet-5-5"} {
+		key := hash(model, single)
+		require.NotEmpty(t, key)
+		require.False(t, seen[key])
+		seen[key] = true
+		require.Equal(t, key, hash(model, single))
+	}
+	for _, tail := range []string{
+		`"stream":true,` + single,
+		`"system":"instructions",` + single,
+		`"metadata":{"user_id":"custom"},` + single,
+		`"messages":[{"role":"user","content":"ping"},{"role":"assistant","content":"pong"}]`,
+		`"messages":[{"role":"user","content":[{"type":"text","text":"ping","cache_control":{"type":"ephemeral"}}]}]`,
+		`"messages":[{"role":"user","content":"` + stableAnchorPrompt + `"}]`,
+	} {
+		require.Equal(t, hash("a", tail), hash("b", tail), tail)
+	}
+}
+
 func TestGenerateSessionHash_NilParsedRequest(t *testing.T) {
 	svc := &GatewayService{}
 	require.Empty(t, svc.GenerateSessionHash(nil))

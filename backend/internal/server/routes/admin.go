@@ -150,6 +150,8 @@ func registerAgentCommissionAdminRoutes(admin *gin.RouterGroup, h *handler.Handl
 			agents.GET("", h.Admin.AgentCommission.ListAgents)
 			agents.GET("/:id", h.Admin.AgentCommission.GetAgent)
 			agents.PATCH("/:id/status", h.Admin.AgentCommission.UpdateAgentStatus)
+			// 管理员编辑代理档案：最低/最高折扣、默认成交、联系方式、备注、合同版本、打款账号
+			agents.PATCH("/:id", h.Admin.AgentCommission.UpdateAgentProfile)
 			agents.POST("/:id/offers", h.Admin.AgentCommission.CreateOffer)
 			agents.GET("/:id/offers", h.Admin.AgentCommission.ListOffers)
 			agents.DELETE("/:id/offers/:offer_id", h.Admin.AgentCommission.RevokeOffer)

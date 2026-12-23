@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -17,6 +18,7 @@ import (
 const stickySessionPrefix = "sticky_session:"
 const openAIResponsesSessionWindowPrefix = "openai_responses_session_window:"
 const liveCallPrefix = "live:call:"
+const user25ContextPrefix = "user25_context:"
 
 type gatewayCache struct {
 	rdb *redis.Client
@@ -34,6 +36,106 @@ func buildSessionKey(groupID int64, sessionHash string) string {
 
 func buildOpenAIResponsesSessionWindowKey(groupID int64, sessionHash string) string {
 	return fmt.Sprintf("%s%d:%s", openAIResponsesSessionWindowPrefix, groupID, sessionHash)
+}
+
+func buildUser25ContextKey(kind string, userID int64, scope, conversationID string) string {
+	scopeHash := sha256.Sum256([]byte(scope))
+	scopePart := hex.EncodeToString(scopeHash[:])
+	if kind == "profile" {
+		return fmt.Sprintf("%sprofile:%d:%s", user25ContextPrefix, userID, scopePart)
+	}
+	conversationHash := sha256.Sum256([]byte(conversationID))
+	return fmt.Sprintf("%ssession:%d:%s:%s", user25ContextPrefix, userID, scopePart, hex.EncodeToString(conversationHash[:]))
+}
+
+func buildUser25ContextLeaseKey(userID int64, scope, conversationID string) string {
+	scopeHash := sha256.Sum256([]byte(scope))
+	conversationHash := sha256.Sum256([]byte(conversationID))
+	return fmt.Sprintf("%slease:%d:%s:%s", user25ContextPrefix, userID, hex.EncodeToString(scopeHash[:]), hex.EncodeToString(conversationHash[:]))
+}
+
+type user25ContextRedisEnvelope struct {
+	Version int64           `json:"version"`
+	Payload json.RawMessage `json:"payload"`
+}
+
+var setUser25ContextScript = redis.NewScript(`
+local current = redis.call('GET', KEYS[1])
+if current ~= false then
+  local decoded = cjson.decode(current)
+  if tonumber(decoded.version or 0) >= tonumber(ARGV[1]) then
+    return 0
+  end
+end
+redis.call('SET', KEYS[1], ARGV[2], 'PX', ARGV[3])
+return 1
+`)
+
+func (c *gatewayCache) getUser25Context(ctx context.Context, key string) ([]byte, error) {
+	if c == nil || c.rdb == nil {
+		return nil, service.ErrUser25ContextNotFound
+	}
+	raw, err := c.rdb.Get(ctx, key).Bytes()
+	if errors.Is(err, redis.Nil) {
+		return nil, service.ErrUser25ContextNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	var envelope user25ContextRedisEnvelope
+	if err := json.Unmarshal(raw, &envelope); err != nil || len(envelope.Payload) == 0 {
+		return nil, service.ErrUser25ContextNotFound
+	}
+	return append([]byte(nil), envelope.Payload...), nil
+}
+
+func (c *gatewayCache) setUser25Context(ctx context.Context, key string, payload []byte, version int64, ttl time.Duration) error {
+	if c == nil || c.rdb == nil || key == "" || len(payload) == 0 || ttl <= 0 {
+		return errors.New("invalid user25 context write")
+	}
+	if version < 0 {
+		version = 0
+	}
+	envelope, err := json.Marshal(user25ContextRedisEnvelope{Version: version, Payload: payload})
+	if err != nil {
+		return err
+	}
+	_, err = setUser25ContextScript.Run(ctx, c.rdb, []string{key}, version, envelope, ttl.Milliseconds()).Int()
+	return err
+}
+
+func (c *gatewayCache) GetUser25ContextProfile(ctx context.Context, userID int64, scope string) ([]byte, error) {
+	return c.getUser25Context(ctx, buildUser25ContextKey("profile", userID, scope, ""))
+}
+
+func (c *gatewayCache) SetUser25ContextProfile(ctx context.Context, userID int64, scope string, payload []byte, version int64, ttl time.Duration) error {
+	return c.setUser25Context(ctx, buildUser25ContextKey("profile", userID, scope, ""), payload, version, ttl)
+}
+
+func (c *gatewayCache) GetUser25ContextSession(ctx context.Context, userID int64, scope, conversationID string) ([]byte, error) {
+	return c.getUser25Context(ctx, buildUser25ContextKey("session", userID, scope, conversationID))
+}
+
+func (c *gatewayCache) SetUser25ContextSession(ctx context.Context, userID int64, scope, conversationID string, payload []byte, version int64, ttl time.Duration) error {
+	return c.setUser25Context(ctx, buildUser25ContextKey("session", userID, scope, conversationID), payload, version, ttl)
+}
+
+func (c *gatewayCache) GetUser25ContextLease(ctx context.Context, userID int64, scope, conversationID string) (int64, error) {
+	if c == nil || c.rdb == nil {
+		return 0, service.ErrUser25ContextNotFound
+	}
+	value, err := c.rdb.Get(ctx, buildUser25ContextLeaseKey(userID, scope, conversationID)).Int64()
+	if errors.Is(err, redis.Nil) {
+		return 0, service.ErrUser25ContextNotFound
+	}
+	return value, err
+}
+
+func (c *gatewayCache) SetUser25ContextLease(ctx context.Context, userID int64, scope, conversationID string, accountID int64, ttl time.Duration) error {
+	if c == nil || c.rdb == nil || accountID <= 0 || scope == "" || conversationID == "" || ttl <= 0 {
+		return errors.New("invalid user25 context lease")
+	}
+	return c.rdb.Set(ctx, buildUser25ContextLeaseKey(userID, scope, conversationID), accountID, ttl).Err()
 }
 
 func (c *gatewayCache) GetSessionAccountID(ctx context.Context, groupID int64, sessionHash string) (int64, error) {
