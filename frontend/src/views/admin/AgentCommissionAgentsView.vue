@@ -151,6 +151,12 @@
               </p>
             </div>
             <div class="flex items-center gap-2">
+              <button
+                class="btn btn-secondary text-xs"
+                type="button"
+                :disabled="selected.status === 'terminated'"
+                @click="openEditProfile"
+              >编辑档案</button>
               <select
                 :value="selected.status"
                 class="input text-xs"
@@ -303,6 +309,81 @@
         </form>
       </div>
 
+      <!-- 编辑代理档案 -->
+      <div
+        v-if="editOpen"
+        class="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4"
+        @click.self="editOpen = false"
+      >
+        <form class="w-full max-w-md rounded-lg bg-white p-6 shadow-xl dark:bg-dark-800" @submit.prevent="submitEdit">
+          <h3 class="text-lg font-semibold text-gray-900 dark:text-white">编辑代理档案</h3>
+          <p class="mt-1 text-xs text-gray-500 dark:text-dark-400">
+            服务端会校验平台结算底价（当前 {{ formatBpAsDiscount(baseBp) }}），
+            折扣区间必须满足：min ≥ 底价 且 min ≤ default ≤ max。
+          </p>
+          <div class="mt-4 space-y-3 text-sm">
+            <label class="block">
+              <span class="font-medium">代理名称</span>
+              <input v-model="editForm.name" maxlength="30" class="input mt-1 w-full" />
+            </label>
+            <div class="grid grid-cols-3 gap-3">
+              <label class="block">
+                <span class="font-medium">最低折扣（折）</span>
+                <input
+                  v-model.number="editForm.minRate"
+                  type="number"
+                  step="0.01"
+                  min="0.1"
+                  max="10"
+                  class="input mt-1 w-full"
+                />
+              </label>
+              <label class="block">
+                <span class="font-medium">最高折扣（折）</span>
+                <input
+                  v-model.number="editForm.maxRate"
+                  type="number"
+                  step="0.01"
+                  min="0.1"
+                  max="10"
+                  class="input mt-1 w-full"
+                />
+              </label>
+              <label class="block">
+                <span class="font-medium">默认成交（折）</span>
+                <input
+                  v-model.number="editForm.defaultRate"
+                  type="number"
+                  step="0.01"
+                  min="0.1"
+                  max="10"
+                  class="input mt-1 w-full"
+                />
+              </label>
+            </div>
+            <label class="block">
+              <span class="font-medium">联系方式</span>
+              <input v-model="editForm.contact" maxlength="100" class="input mt-1 w-full" />
+            </label>
+            <label class="block">
+              <span class="font-medium">合同版本</span>
+              <input v-model="editForm.contractVersion" maxlength="30" class="input mt-1 w-full" />
+            </label>
+            <label class="block">
+              <span class="font-medium">合作备注</span>
+              <input v-model="editForm.notes" maxlength="200" class="input mt-1 w-full" />
+            </label>
+            <p v-if="editError" class="text-sm text-red-500">{{ editError }}</p>
+          </div>
+          <div class="mt-5 flex justify-end gap-2">
+            <button type="button" class="btn btn-ghost" @click="editOpen = false">取消</button>
+            <button type="submit" class="btn btn-primary" :disabled="editSubmitting">
+              {{ editSubmitting ? '保存中…' : '保存' }}
+            </button>
+          </div>
+        </form>
+      </div>
+
       <!-- 一次性 token 回显 -->
       <div
         v-if="newInviteLink"
@@ -362,6 +443,20 @@ const selected = ref<Agent | null>(null)
 const offers = ref<AgentOffer[]>([])
 const customers = ref<CustomerSummary[]>([])
 const statements = ref<Statement[]>([])
+
+// V1.2 编辑代理档案
+const editOpen = ref(false)
+const editSubmitting = ref(false)
+const editError = ref('')
+const editForm = reactive({
+  name: '',
+  minRate: 3,
+  maxRate: 5,
+  defaultRate: 3.5,
+  contact: '',
+  contractVersion: '',
+  notes: ''
+})
 
 const offerFormOpen = ref(false)
 const offerSubmitting = ref(false)
@@ -454,6 +549,55 @@ async function openDetail(a: Agent) {
     statements.value = s.items || []
   } catch (err) {
     errorMessage.value = humanizeError(err, '加载代理详情失败')
+  }
+}
+
+function openEditProfile() {
+  if (!selected.value) return
+  const a = selected.value
+  editForm.name = a.name
+  editForm.minRate = a.allow_min_rate_bp / 1000
+  editForm.maxRate = a.allow_max_rate_bp / 1000
+  editForm.defaultRate = a.default_sale_rate_bp / 1000
+  editForm.contact = a.contact || ''
+  editForm.contractVersion = a.contract_version || ''
+  editForm.notes = a.notes || ''
+  editError.value = ''
+  editOpen.value = true
+}
+
+async function submitEdit() {
+  if (!selected.value) return
+  const minBp = Math.round(editForm.minRate * 1000)
+  const maxBp = Math.round(editForm.maxRate * 1000)
+  const defBp = Math.round(editForm.defaultRate * 1000)
+  if (!(minBp > 0 && maxBp >= minBp && defBp >= minBp && defBp <= maxBp)) {
+    editError.value = '折扣区间与默认成交必须自洽：min ≤ default ≤ max'
+    return
+  }
+  if (minBp < baseBp.value) {
+    editError.value = `最低折扣不能低于平台结算底价 ${formatBpAsDiscount(baseBp.value)}`
+    return
+  }
+  editSubmitting.value = true
+  editError.value = ''
+  try {
+    const updated = await agentCommissionAdminAPI.updateAgent(selected.value.id, {
+      name: editForm.name.trim(),
+      allow_min_rate_bp: minBp,
+      allow_max_rate_bp: maxBp,
+      default_sale_rate_bp: defBp,
+      contact: editForm.contact,
+      contract_version: editForm.contractVersion,
+      notes: editForm.notes
+    })
+    selected.value = updated
+    editOpen.value = false
+    await refresh()
+  } catch (err) {
+    editError.value = humanizeError(err, '保存失败')
+  } finally {
+    editSubmitting.value = false
   }
 }
 
