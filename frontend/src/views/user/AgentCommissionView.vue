@@ -49,6 +49,103 @@
           </div>
         </section>
 
+        <!-- V1.2 近 10 分钟实时佣金 -->
+        <section class="card">
+          <header class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 p-5 dark:border-dark-700">
+            <div>
+              <h2 class="text-base font-semibold text-gray-900 dark:text-white">
+                近 {{ recent?.window_minutes || windowMinutes }} 分钟实时佣金
+                <span
+                  class="ml-2 inline-block h-2 w-2 rounded-full"
+                  :class="recentLoading ? 'bg-amber-400 animate-pulse' : 'bg-primary-500'"
+                  :title="recentLoading ? '加载中' : '实时'"
+                ></span>
+              </h2>
+              <p class="mt-1 text-xs text-gray-500 dark:text-dark-400">
+                每 30 秒自动刷新。待入账部分会在次日 10:00 北京时间自动日结进可用余额。
+              </p>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+              <label class="text-gray-500 dark:text-dark-400">窗口</label>
+              <select v-model.number="windowMinutes" class="input text-xs" @change="refreshRecent">
+                <option :value="10">10 分钟</option>
+                <option :value="30">30 分钟</option>
+                <option :value="60">1 小时</option>
+                <option :value="360">6 小时</option>
+                <option :value="1440">24 小时</option>
+              </select>
+              <button class="btn btn-ghost text-xs" type="button" @click="refreshRecent">刷新</button>
+            </div>
+          </header>
+          <div class="grid gap-4 border-b border-gray-100 p-5 dark:border-dark-700 sm:grid-cols-4">
+            <div>
+              <p class="text-xs text-gray-500 dark:text-dark-400">笔数</p>
+              <p class="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
+                {{ recent?.event_count ?? 0 }}
+              </p>
+            </div>
+            <div>
+              <p class="text-xs text-gray-500 dark:text-dark-400">客户实扣</p>
+              <p class="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
+                {{ formatCurrency(recent?.charged_total || 0) }}
+              </p>
+            </div>
+            <div>
+              <p class="text-xs text-gray-500 dark:text-dark-400">待入账佣金</p>
+              <p class="mt-1 text-lg font-semibold text-primary-600 dark:text-primary-400">
+                {{ formatCurrency(recent?.eligible_commission || 0) }}
+              </p>
+              <p v-if="recent && recent.held_commission > 0" class="text-[11px] text-amber-500">
+                另挂起 {{ formatCurrency(recent.held_commission) }}
+              </p>
+            </div>
+            <div>
+              <p class="text-xs text-gray-500 dark:text-dark-400">本窗口已入账</p>
+              <p class="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
+                {{ formatCurrency(recent?.posted_commission || 0) }}
+              </p>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+              <thead class="bg-gray-50 text-left text-xs uppercase text-gray-400 dark:bg-dark-800 dark:text-dark-500">
+                <tr>
+                  <th class="px-4 py-2">时间</th>
+                  <th class="px-4 py-2">客户</th>
+                  <th class="px-4 py-2">成交折扣</th>
+                  <th class="px-4 py-2 text-right">实扣 ({{ (recent?.events[0]?.currency) || 'USD' }})</th>
+                  <th class="px-4 py-2 text-right">佣金</th>
+                  <th class="px-4 py-2">状态</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-if="!recent || !recent.events.length">
+                  <td colspan="6" class="px-4 py-6 text-center text-gray-400 dark:text-dark-500">
+                    最近 {{ recent?.window_minutes || windowMinutes }} 分钟暂无佣金事件。
+                  </td>
+                </tr>
+                <tr
+                  v-for="ev in (recent?.events || [])"
+                  :key="ev.id"
+                  class="border-t border-gray-100 dark:border-dark-700"
+                >
+                  <td class="px-4 py-2 text-xs text-gray-500">{{ formatTime(ev.created_at) }}</td>
+                  <td class="px-4 py-2 font-mono text-xs">#{{ ev.customer_user_id }}</td>
+                  <td class="px-4 py-2">{{ formatBpAsDiscount(ev.sale_rate_bp) }}</td>
+                  <td class="px-4 py-2 text-right">{{ formatCurrency(ev.charged_amount) }}</td>
+                  <td
+                    class="px-4 py-2 text-right font-medium"
+                    :class="ev.commission < 0 ? 'text-red-500' : 'text-primary-600'"
+                  >{{ formatCurrency(ev.commission) }}</td>
+                  <td class="px-4 py-2 text-xs">
+                    <span :class="eventStatusColor(ev)">{{ eventStatusLabel(ev) }}</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
         <!-- 提现入口 -->
         <section class="card">
           <header class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 p-5 dark:border-dark-700">
@@ -271,7 +368,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import {
   agentCommissionAPI,
@@ -280,6 +377,8 @@ import {
   type Agent,
   type AgentOffer,
   type AgentWallet,
+  type CommissionEvent,
+  type RecentCommissionWindow,
   type Statement,
   type SupportContact
 } from '@/api/agentCommission'
@@ -292,6 +391,11 @@ const wallet = ref<AgentWallet | null>(null)
 const offers = ref<AgentOffer[]>([])
 const statements = ref<Statement[]>([])
 const support = ref<SupportContact | null>(null)
+// V1.2 近 N 分钟实时佣金
+const recent = ref<RecentCommissionWindow | null>(null)
+const recentLoading = ref(false)
+const windowMinutes = ref<number>(10)
+let recentTimer: number | null = null
 
 const wechatOpen = ref(false)
 const isMockSupport = computed(() =>
@@ -315,7 +419,14 @@ async function load() {
   notAnAgent.value = false
   try {
     agent.value = await agentCommissionAPI.getSelf()
-    await Promise.all([refreshWallet(), refreshOffers(), refreshStatements(), refreshSupport()])
+    await Promise.all([
+      refreshWallet(),
+      refreshOffers(),
+      refreshStatements(),
+      refreshSupport(),
+      refreshRecent()
+    ])
+    startRecentPolling()
   } catch (err: unknown) {
     // axios 拦截器把错误扁平化为 {status, code, reason, message}，直接读 err.reason；
     // 同时兼容少数路径下 err.response.data.reason 的原始形状，便于手工测试。
@@ -366,6 +477,70 @@ async function refreshSupport() {
     support.value = await agentCommissionAPI.getSupportContact()
   } catch {
     support.value = null
+  }
+}
+
+async function refreshRecent() {
+  recentLoading.value = true
+  try {
+    recent.value = await agentCommissionAPI.recentCommissions({
+      minutes: windowMinutes.value,
+      limit: 100
+    })
+  } catch {
+    // 静默失败：不影响其他区域
+  } finally {
+    recentLoading.value = false
+  }
+}
+
+function startRecentPolling() {
+  stopRecentPolling()
+  recentTimer = window.setInterval(() => {
+    refreshRecent()
+  }, 30_000)
+}
+
+function stopRecentPolling() {
+  if (recentTimer !== null) {
+    clearInterval(recentTimer)
+    recentTimer = null
+  }
+}
+
+onUnmounted(() => {
+  stopRecentPolling()
+})
+
+function eventStatusLabel(ev: CommissionEvent): string {
+  if (ev.posted_statement_id) return '已入账'
+  if (ev.source_kind === 'reversal') return '冲正'
+  switch (ev.eligibility) {
+    case 'held':
+      return ev.hold_reason ? `挂起 · ${ev.hold_reason}` : '挂起'
+    case 'excluded':
+      return '不计佣'
+    case 'eligible':
+    case '':
+    default:
+      return '待日结'
+  }
+}
+
+function eventStatusColor(ev: CommissionEvent): string {
+  if (ev.posted_statement_id) return 'text-gray-500'
+  if (ev.source_kind === 'reversal') return 'text-red-500'
+  if (ev.eligibility === 'held') return 'text-amber-500'
+  if (ev.eligibility === 'excluded') return 'text-gray-400'
+  return 'text-primary-600'
+}
+
+function formatTime(input: string): string {
+  if (!input) return '—'
+  try {
+    return new Date(input).toLocaleTimeString('zh-CN', { hour12: false })
+  } catch {
+    return input
   }
 }
 

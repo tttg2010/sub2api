@@ -156,6 +156,7 @@ func RegisterUserRoutes(
 				agent.GET("/me", h.AgentCommission.GetSelf)
 				agent.GET("/wallet", h.AgentCommission.GetWallet)
 				agent.GET("/statements", h.AgentCommission.ListStatements)
+				agent.GET("/recent-commissions", h.AgentCommission.RecentCommissions)
 				agent.GET("/customers", h.AgentCommission.ListCustomers)
 				agent.GET("/offers", h.AgentCommission.ListOffers)
 				agent.POST("/offers", h.AgentCommission.CreateOffer)

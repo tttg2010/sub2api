@@ -103,6 +103,39 @@ export interface Statement {
   posted_at: string
 }
 
+export interface CommissionEvent {
+  id: number
+  agent_id: number
+  customer_user_id: number
+  source_kind: string
+  source_key: string
+  service_day: string
+  currency: string
+  list_amount: number
+  charged_amount: number
+  base_amount: number
+  commission: number
+  sale_rate_bp: number
+  base_rate_bp: number
+  eligibility: string
+  hold_reason: string
+  posted_statement_id?: number | null
+  created_at: string
+}
+
+export interface RecentCommissionWindow {
+  window_minutes: number
+  window_start_at: string
+  window_end_at: string
+  events: CommissionEvent[]
+  event_count: number
+  charged_total: number
+  commission_total: number
+  eligible_commission: number
+  held_commission: number
+  posted_commission: number
+}
+
 export interface SupportContact {
   handle: string
   qr_url: string
@@ -126,6 +159,11 @@ export const agentCommissionAPI = {
   listStatements: (params: { page?: number; page_size?: number } = {}) =>
     apiClient
       .get<{ items: Statement[]; total: number }>('/agent-commission/statements', { params })
+      .then(r => r.data),
+  // V1.2 近 N 分钟实时佣金，默认 10 分钟。
+  recentCommissions: (params: { minutes?: number; limit?: number } = {}) =>
+    apiClient
+      .get<RecentCommissionWindow>('/agent-commission/recent-commissions', { params })
       .then(r => r.data),
   listCustomers: (params: { page?: number; page_size?: number } = {}) =>
     apiClient
@@ -214,6 +252,13 @@ export const agentCommissionAdminAPI = {
     apiClient
       .get<{ items: Statement[]; total: number }>(
         `/admin/agent-commission/agents/${id}/statements`,
+        { params }
+      )
+      .then(r => r.data),
+  recentCommissions: (id: number, params: { minutes?: number; limit?: number } = {}) =>
+    apiClient
+      .get<RecentCommissionWindow>(
+        `/admin/agent-commission/agents/${id}/recent-commissions`,
         { params }
       )
       .then(r => r.data),
