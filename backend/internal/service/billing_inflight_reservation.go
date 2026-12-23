@@ -613,6 +613,18 @@ func (d inflightEstimateDeps) estimateOne(ctx context.Context, apiKey *APIKey, m
 	}
 	useUnifiedTurnPricing := req.Turns > 1 || req.ExtraTurnBodyBytes > 0 || effectiveTier != "" || req.ReasoningEffort != ""
 	pricingAt := inflightPricingAt(ctx)
+	// Keep independently priced media/search on their existing rates. Since
+	// returned usage may exclude the contract, reserve the larger token amount.
+	tokenRate := textRate
+	if req.Kind == InflightEstimateToken && req.SearchCalls == 0 && apiKey != nil && apiKey.User != nil &&
+		(d.cfg == nil || d.cfg.RunMode != config.RunModeSimple) &&
+		(apiKey.Group == nil || (!apiKey.Group.IsSubscriptionType() && !apiKey.Group.FreeOpenAIFast)) {
+		managedBase := AgentTokenRateFromContext(ctx, apiKey.User.ID, -1)
+		if managedBase >= 0 {
+			managedRate, _ := computePeakAwareMultipliers(apiKey, managedBase, pricingAt)
+			tokenRate = math.Max(tokenRate, managedRate)
+		}
+	}
 	tokenCostForTurn := func(inTok, outTok int) float64 {
 		var baseCost float64
 		var pricing *ModelPricing
@@ -623,7 +635,7 @@ func (d inflightEstimateDeps) estimateOne(ctx context.Context, apiKey *APIKey, m
 			pricing, _ = d.billing.GetModelPricing(model)
 		}
 		if pricing != nil {
-			baseCost = (float64(inTok)*pricing.InputPricePerToken + float64(outTok)*pricing.OutputPricePerToken) * textRate * resolvedChannelTimeMultiplier(resolved, pricingAt)
+			baseCost = (float64(inTok)*pricing.InputPricePerToken + float64(outTok)*pricing.OutputPricePerToken) * tokenRate * resolvedChannelTimeMultiplier(resolved, pricingAt)
 		}
 		if useUnifiedTurnPricing && d.billing != nil {
 			best := baseCost
@@ -633,7 +645,7 @@ func (d inflightEstimateDeps) estimateOne(ctx context.Context, apiKey *APIKey, m
 					Model:           model,
 					Tokens:          UsageTokens{InputTokens: inTok, OutputTokens: outTok},
 					RequestCount:    1,
-					RateMultiplier:  textRate,
+					RateMultiplier:  tokenRate,
 					PricingAt:       pricingAt,
 					ServiceTier:     effectiveTier,
 					ReasoningEffort: effort,
@@ -761,7 +773,11 @@ func (d inflightEstimateDeps) estimate(ctx context.Context, apiKey *APIKey, req 
 	}
 	pricingAt := inflightPricingAt(ctx)
 	textRate, imageRate := d.rates(ctx, apiKey, pricingAt)
-	if textRate <= 0 && imageRate <= 0 {
+	managedTokenEstimate := req.Kind == InflightEstimateToken && req.SearchCalls == 0 &&
+		(d.cfg == nil || d.cfg.RunMode != config.RunModeSimple) &&
+		(apiKey.Group == nil || (!apiKey.Group.IsSubscriptionType() && !apiKey.Group.FreeOpenAIFast)) &&
+		AgentTokenRateFromContext(ctx, apiKey.User.ID, 0) > 0
+	if textRate <= 0 && imageRate <= 0 && !managedTokenEstimate {
 		// 免费分组：不计费，也无需预留。
 		return 0, true
 	}

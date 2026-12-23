@@ -19,11 +19,11 @@ import (
 // 1 bp = 0.01%，10000 bp = 100%。
 
 const (
-	AgentDiscountRateMax        = 10000 // 100%（10 折）
-	AgentDiscountRateMin        = 0
-	AgentIntentTTL              = 15 * time.Minute
-	AgentCommissionCurrencyUSD  = "USD"
-	AgentSettlementTimeZone     = "Asia/Shanghai"
+	AgentDiscountRateMax       = 10000 // 100%（10 折）
+	AgentDiscountRateMin       = 0
+	AgentIntentTTL             = 15 * time.Minute
+	AgentCommissionCurrencyUSD = "USD"
+	AgentSettlementTimeZone    = "Asia/Shanghai"
 )
 
 // 代理生命周期
@@ -56,16 +56,16 @@ const (
 //	                     → 结果未知 → 已支付
 //	                     → 确认未付（释放）
 const (
-	WithdrawalStatePending    = "待审核"
-	WithdrawalStateNeedInfo   = "待补件"
-	WithdrawalStateOnHold     = "暂缓"
-	WithdrawalStateRejected   = "驳回"
-	WithdrawalStateCanceled   = "已撤回"
-	WithdrawalStateApproved   = "批准待付"
-	WithdrawalStatePaying     = "付款中"
-	WithdrawalStateUnknown    = "结果未知"
-	WithdrawalStatePaid       = "已支付"
-	WithdrawalStateFailed     = "确认未付"
+	WithdrawalStatePending  = "待审核"
+	WithdrawalStateNeedInfo = "待补件"
+	WithdrawalStateOnHold   = "暂缓"
+	WithdrawalStateRejected = "驳回"
+	WithdrawalStateCanceled = "已撤回"
+	WithdrawalStateApproved = "批准待付"
+	WithdrawalStatePaying   = "付款中"
+	WithdrawalStateUnknown  = "结果未知"
+	WithdrawalStatePaid     = "已支付"
+	WithdrawalStateFailed   = "确认未付"
 )
 
 // WithdrawalHoldStates 是占用可用余额的状态集合。进入这些状态时钱包的
@@ -130,15 +130,16 @@ type AgentOffer struct {
 
 // AgentBinding 客户到代理的归属。
 type AgentBinding struct {
-	ID             int64      `json:"id"`
-	CustomerUserID int64      `json:"customer_user_id"`
-	AgentID        int64      `json:"agent_id"`
-	OfferID        int64      `json:"offer_id"`
-	SaleRateBp     int        `json:"sale_rate_bp"`
-	BaseRateBp     int        `json:"base_rate_bp"`
-	BoundAt        time.Time  `json:"bound_at"`
-	EndedAt        *time.Time `json:"ended_at,omitempty"`
-	Source         string     `json:"source"`
+	CustomerRateManaged bool       `json:"-"` // Explicitly opted in by a successful customer-rate adjustment.
+	ID                  int64      `json:"id"`
+	CustomerUserID      int64      `json:"customer_user_id"`
+	AgentID             int64      `json:"agent_id"`
+	OfferID             int64      `json:"offer_id"`
+	SaleRateBp          int        `json:"sale_rate_bp"`
+	BaseRateBp          int        `json:"base_rate_bp"`
+	BoundAt             time.Time  `json:"bound_at"`
+	EndedAt             *time.Time `json:"ended_at,omitempty"`
+	Source              string     `json:"source"`
 }
 
 // CommissionEvent 一笔佣金计提或冲正。
@@ -165,15 +166,16 @@ type CommissionEvent struct {
 
 // CommissionEventInput 由计费挂钩传入。
 type CommissionEventInput struct {
-	SourceKind     string
-	SourceKey      string
-	CustomerUserID int64
-	Currency       string
-	ListAmount     float64
-	ChargedAmount  float64
-	Eligibility    string
-	HoldReason     string
-	ServiceDay     time.Time
+	BindingSnapshot *AgentBinding // Internal billing snapshot; never populated from HTTP input.
+	SourceKind      string
+	SourceKey       string
+	CustomerUserID  int64
+	Currency        string
+	ListAmount      float64
+	ChargedAmount   float64
+	Eligibility     string
+	HoldReason      string
+	ServiceDay      time.Time
 }
 
 // AgentWallet 读模型。
@@ -225,13 +227,37 @@ type AgentSignupIntent struct {
 
 // AgentCustomerSummary 代理视角的客户聚合。
 type AgentCustomerSummary struct {
-	CustomerUserID  int64     `json:"customer_user_id"`
-	MaskedEmail     string    `json:"masked_email"`
-	OfferLabel      string    `json:"offer_label"`
-	BoundAt         time.Time `json:"bound_at"`
-	SaleRateBp      int       `json:"sale_rate_bp"`
-	ChargedTotal    float64   `json:"charged_total"`
-	CommissionTotal float64   `json:"commission_total"`
+	CustomerRateManaged bool       `json:"customer_rate_managed"`
+	CustomerUserID      int64      `json:"customer_user_id"`
+	MaskedEmail         string     `json:"masked_email"`
+	OfferLabel          string     `json:"offer_label"`
+	BoundAt             time.Time  `json:"bound_at"`
+	SaleRateBp          int        `json:"sale_rate_bp"`
+	ChargedTotal        float64    `json:"charged_total"`
+	CommissionTotal     float64    `json:"commission_total"`
+	Source              string     `json:"source"`
+	EndedAt             *time.Time `json:"ended_at"`
+	BaseRateBp          int        `json:"-"`
+	CanEditRate         bool       `json:"can_edit_rate"`
+	EffectiveMinRateBp  int        `json:"effective_min_rate_bp"`
+	EffectiveMaxRateBp  int        `json:"effective_max_rate_bp"`
+}
+
+// UpdateAgentCustomerRateInput uses the authenticated user's ID, never a client agent ID.
+type UpdateAgentCustomerRateInput struct {
+	ActorUserID        int64
+	CustomerUserID     int64
+	SaleRateBp         int
+	ExpectedSaleRateBp int
+}
+
+type AgentCustomerRateResult struct {
+	CustomerRateManaged bool  `json:"customer_rate_managed"`
+	CustomerUserID      int64 `json:"customer_user_id"`
+	SaleRateBp          int   `json:"sale_rate_bp"`
+	PreviousSaleRateBp  int   `json:"previous_sale_rate_bp"`
+	EffectiveMinRateBp  int   `json:"effective_min_rate_bp"`
+	EffectiveMaxRateBp  int   `json:"effective_max_rate_bp"`
 }
 
 // AgentStatementSummary 日结汇总。
@@ -253,24 +279,27 @@ type AgentStatementSummary struct {
 
 // Errors
 var (
-	ErrAgentNotFound          = infraerrors.NotFound("AGENT_NOT_FOUND", "agent not found")
-	ErrAgentDisabled          = infraerrors.BadRequest("AGENT_INACTIVE", "agent is not active")
-	ErrAgentDuplicateUser     = infraerrors.Conflict("AGENT_DUPLICATE_USER", "user is already an agent")
-	ErrAgentOfferNotFound     = infraerrors.NotFound("AGENT_OFFER_NOT_FOUND", "offer not found")
-	ErrAgentOfferRevoked      = infraerrors.BadRequest("AGENT_OFFER_REVOKED", "offer is revoked")
-	ErrAgentOfferExpired      = infraerrors.BadRequest("AGENT_OFFER_EXPIRED", "offer expired")
-	ErrAgentOfferExhausted    = infraerrors.BadRequest("AGENT_OFFER_EXHAUSTED", "offer usage limit reached")
-	ErrAgentRateOutOfRange    = infraerrors.BadRequest("AGENT_RATE_OUT_OF_RANGE", "sale rate out of allowed range")
-	ErrAgentIntentInvalid     = infraerrors.BadRequest("AGENT_INTENT_INVALID", "signup intent invalid or expired")
-	ErrAgentBindingExists     = infraerrors.Conflict("AGENT_BINDING_EXISTS", "customer already bound to an agent")
-	ErrAgentFeatureDisabled   = infraerrors.BadRequest("AGENT_FEATURE_DISABLED", "agent feature is disabled")
-	ErrWithdrawalNotFound     = infraerrors.NotFound("WITHDRAWAL_NOT_FOUND", "withdrawal ticket not found")
-	ErrWithdrawalTicketTaken  = infraerrors.Conflict("WITHDRAWAL_TICKET_TAKEN", "withdrawal ticket already exists")
-	ErrWithdrawalStateInvalid = infraerrors.BadRequest("WITHDRAWAL_STATE_INVALID", "invalid state transition")
-	ErrWithdrawalNoBalance    = infraerrors.BadRequest("WITHDRAWAL_NO_BALANCE", "available balance insufficient")
-	ErrWithdrawalDuplicateRef = infraerrors.Conflict("WITHDRAWAL_DUPLICATE_REF", "external reference already used")
-	ErrAgentSupportMissing    = infraerrors.BadRequest("AGENT_SUPPORT_MISSING", "support WeChat contact not configured")
-	ErrAgentBindingNotFound   = infraerrors.NotFound("AGENT_BINDING_NOT_FOUND", "agent binding not found")
+	ErrAgentNotFound            = infraerrors.NotFound("AGENT_NOT_FOUND", "agent not found")
+	ErrAgentDisabled            = infraerrors.BadRequest("AGENT_INACTIVE", "agent is not active")
+	ErrAgentDuplicateUser       = infraerrors.Conflict("AGENT_DUPLICATE_USER", "user is already an agent")
+	ErrAgentOfferNotFound       = infraerrors.NotFound("AGENT_OFFER_NOT_FOUND", "offer not found")
+	ErrAgentOfferRevoked        = infraerrors.BadRequest("AGENT_OFFER_REVOKED", "offer is revoked")
+	ErrAgentOfferExpired        = infraerrors.BadRequest("AGENT_OFFER_EXPIRED", "offer expired")
+	ErrAgentOfferExhausted      = infraerrors.BadRequest("AGENT_OFFER_EXHAUSTED", "offer usage limit reached")
+	ErrAgentRateOutOfRange      = infraerrors.BadRequest("AGENT_RATE_OUT_OF_RANGE", "sale rate out of allowed range")
+	ErrAgentIntentInvalid       = infraerrors.BadRequest("AGENT_INTENT_INVALID", "signup intent invalid or expired")
+	ErrAgentBindingExists       = infraerrors.Conflict("AGENT_BINDING_EXISTS", "customer already bound to an agent")
+	ErrAgentFeatureDisabled     = infraerrors.BadRequest("AGENT_FEATURE_DISABLED", "agent feature is disabled")
+	ErrWithdrawalNotFound       = infraerrors.NotFound("WITHDRAWAL_NOT_FOUND", "withdrawal ticket not found")
+	ErrWithdrawalTicketTaken    = infraerrors.Conflict("WITHDRAWAL_TICKET_TAKEN", "withdrawal ticket already exists")
+	ErrWithdrawalStateInvalid   = infraerrors.BadRequest("WITHDRAWAL_STATE_INVALID", "invalid state transition")
+	ErrWithdrawalNoBalance      = infraerrors.BadRequest("WITHDRAWAL_NO_BALANCE", "available balance insufficient")
+	ErrWithdrawalDuplicateRef   = infraerrors.Conflict("WITHDRAWAL_DUPLICATE_REF", "external reference already used")
+	ErrAgentSupportMissing      = infraerrors.BadRequest("AGENT_SUPPORT_MISSING", "support WeChat contact not configured")
+	ErrAgentBindingNotFound     = infraerrors.NotFound("AGENT_BINDING_NOT_FOUND", "agent binding not found")
+	ErrAgentCustomerNotEditable = infraerrors.BadRequest("AGENT_CUSTOMER_NOT_EDITABLE", "only active invited customer bindings can be edited")
+	ErrAgentRateConflict        = infraerrors.Conflict("AGENT_RATE_CONFLICT", "customer rate changed; reload before retrying")
+	ErrAgentProfileConflict     = infraerrors.Conflict("AGENT_PROFILE_CONFLICT", "agent profile changed; reload before retrying")
 )
 
 // AgentCommissionRepository 定义仓储层能力，由 Postgres 实现；单测用内存桩实现。
@@ -293,6 +322,9 @@ type AgentCommissionRepository interface {
 
 	CreateBinding(ctx context.Context, b *AgentBinding) (*AgentBinding, error)
 	GetBindingByCustomer(ctx context.Context, customerUserID int64) (*AgentBinding, error)
+	GetBillingBinding(ctx context.Context, customerUserID int64) (*AgentBinding, error)
+	// Locks current settings, authenticated agent and binding; validates, updates and audits atomically.
+	UpdateCustomerRate(ctx context.Context, in UpdateAgentCustomerRateInput) (*AgentCustomerRateResult, error)
 
 	// 佣金事件 & 日结 & 钱包
 	InsertCommissionEvent(ctx context.Context, ev *CommissionEvent) (bool, error) // 返回 inserted=false 表示 SourceKey 已存在

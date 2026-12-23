@@ -157,6 +157,7 @@ func RegisterUserRoutes(
 				agent.GET("/wallet", h.AgentCommission.GetWallet)
 				agent.GET("/statements", h.AgentCommission.ListStatements)
 				agent.GET("/customers", h.AgentCommission.ListCustomers)
+				agent.PATCH("/customers/:customer_id/rate", h.AgentCommission.UpdateCustomerRate)
 				agent.GET("/offers", h.AgentCommission.ListOffers)
 				agent.POST("/offers", h.AgentCommission.CreateOffer)
 				agent.DELETE("/offers/:id", h.AgentCommission.RevokeOffer)

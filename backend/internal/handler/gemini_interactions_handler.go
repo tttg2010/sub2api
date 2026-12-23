@@ -89,6 +89,11 @@ func (h *GatewayHandler) GeminiV1BetaInteractions(c *gin.Context) {
 
 	setOpsRequestContext(c, modelName, stream)
 	setOpsEndpointContext(c, "", int16(service.RequestTypeFromLegacy(stream, false)))
+	if !prepareAgentBillingRequest(c, apiKey, h.gatewayService, func(c *gin.Context, status int, _ string, message string) {
+		googleError(c, status, message)
+	}) {
+		return
+	}
 	pricingCtx, pricingAt := service.WithGatewayTokenRequestPricing(c.Request.Context())
 	c.Request = c.Request.WithContext(pricingCtx)
 

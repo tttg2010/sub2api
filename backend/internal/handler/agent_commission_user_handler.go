@@ -9,7 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// AgentCommissionUserHandler 提供代理视角的只读接口以及邀请令牌解析。
+// AgentCommissionUserHandler 提供代理视角查询、授权客户调价以及邀请令牌解析。
 // 整个 V1.2 规则下，代理端没有任何写入资金的能力，对接客服线下受理。
 type AgentCommissionUserHandler struct {
 	agents *service.AgentCommissionService
@@ -110,6 +110,42 @@ func (h *AgentCommissionUserHandler) ListCustomers(c *gin.Context) {
 		return
 	}
 	response.Paginated(c, items, int64(total), page, pageSize)
+}
+
+type updateAgentCustomerRateReq struct {
+	SaleRateBp         *int `json:"sale_rate_bp" binding:"required"`
+	ExpectedSaleRateBp *int `json:"expected_sale_rate_bp" binding:"required"`
+}
+
+// UpdateCustomerRate PATCH /agent-commission/customers/:customer_id/rate
+func (h *AgentCommissionUserHandler) UpdateCustomerRate(c *gin.Context) {
+	if !h.ensureEnabled(c) {
+		return
+	}
+	subject, ok := middleware.GetAuthSubjectFromContext(c)
+	if !ok || subject.UserID <= 0 {
+		response.Unauthorized(c, "authentication required")
+		return
+	}
+	customerID, err := strconv.ParseInt(c.Param("customer_id"), 10, 64)
+	if err != nil || customerID <= 0 {
+		response.BadRequest(c, "invalid customer_id")
+		return
+	}
+	var req updateAgentCustomerRateReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "sale_rate_bp and expected_sale_rate_bp must be integers")
+		return
+	}
+	res, err := h.agents.UpdateCustomerRate(c.Request.Context(), service.UpdateAgentCustomerRateInput{
+		ActorUserID: subject.UserID, CustomerUserID: customerID,
+		SaleRateBp: *req.SaleRateBp, ExpectedSaleRateBp: *req.ExpectedSaleRateBp,
+	})
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, res)
 }
 
 // ListOffers GET /agent-commission/offers

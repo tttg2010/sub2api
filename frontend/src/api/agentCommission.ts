@@ -4,7 +4,7 @@
  * 结构约定：
  *  - 所有金额为 USD，8 位小数；前端展示时再舍入。
  *  - 折扣以基点（bp）传递：3000 = 3 折，3500 = 3.5 折。
- *  - 读写分离：代理端只有 offer 创建/撤销；资金类写入均在管理端。
+ *  - 代理端可管理报价及受邀客户折扣；资金类写入均在管理端。
  */
 
 import { apiClient } from './client'
@@ -85,6 +85,21 @@ export interface CustomerSummary {
   sale_rate_bp: number
   charged_total: number
   commission_total: number
+  source: string
+  ended_at: string | null
+  can_edit_rate: boolean
+  customer_rate_managed: boolean
+  effective_min_rate_bp: number
+  effective_max_rate_bp: number
+}
+
+export interface CustomerRateUpdate {
+  customer_user_id: number
+  customer_rate_managed: boolean
+  sale_rate_bp: number
+  previous_sale_rate_bp: number
+  effective_min_rate_bp: number
+  effective_max_rate_bp: number
 }
 
 export interface Statement {
@@ -131,6 +146,10 @@ export const agentCommissionAPI = {
     apiClient
       .get<{ items: CustomerSummary[]; total: number }>('/agent-commission/customers', { params })
       .then(r => r.data),
+  updateCustomerRate: (
+    customerId: number,
+    body: { sale_rate_bp: number; expected_sale_rate_bp: number }
+  ) => apiClient.patch<CustomerRateUpdate>(`/agent-commission/customers/${customerId}/rate`, body).then(r => r.data),
   listOffers: () => apiClient.get<AgentOffer[]>('/agent-commission/offers').then(r => r.data),
   createOffer: (body: { label: string; sale_rate_bp: number; max_uses?: number }) =>
     apiClient

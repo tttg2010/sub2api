@@ -303,6 +303,17 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	tokens := result.Usage.billingUsageTokens()
 	actualInputTokens := tokens.InputTokens
 
+	requestServiceTier := ""
+	if result.ServiceTier != nil {
+		requestServiceTier = strings.TrimSpace(*result.ServiceTier)
+	}
+	if (apiKey.Group != nil && apiKey.Group.FreeOpenAIFast) || resultBillsOpenAIFastAtStandard(apiKey, billingAccount, result, requestServiceTier) || result.ImageCount > 0 || result.VideoCount > 0 || result.AudioUsage != nil || result.SearchCount > 0 || result.WebSearchCalls > 0 || tokens.ImageOutputTokens > 0 {
+		ctx = WithAgentTokenBillingExcluded(ctx)
+	}
+	agentBinding, err := agentBillingSnapshot(ctx, s.agentCommission, s.cfg, user, apiKey, subscription)
+	if err != nil {
+		return err
+	}
 	// Get rate multiplier
 	multiplier := 1.0
 	if s.cfg != nil {
@@ -456,6 +467,11 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	}
 
 	// Determine billing type
+	agentMultiplier, agentRateApplied := applyAgentCustomerTokenRate(agentBinding, apiKey, cost, pricingAt,
+		agentTokenBillingExcluded(ctx) || resultBillsOpenAIFastAtStandard(apiKey, billingAccount, result, serviceTier) || result.ImageCount > 0 || result.VideoCount > 0 || result.AudioUsage != nil || result.SearchCount > 0 || result.WebSearchCalls > 0 || tokens.ImageOutputTokens > 0)
+	if agentRateApplied {
+		multiplier = agentMultiplier
+	}
 	isSubscriptionBilling := subscription != nil && apiKey.Group != nil && apiKey.Group.IsSubscriptionType()
 	billingType := BillingTypeBalance
 	if isSubscriptionBilling {
@@ -631,17 +647,20 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	}
 
 	_, billingErr := applyUsageBilling(ctx, requestID, usageLog, &postUsageBillingParams{
-		Cost:                       cost,
-		User:                       user,
-		APIKey:                     apiKey,
-		Account:                    account,
-		Subscription:               subscription,
-		RequestPayloadHash:         resolveUsageBillingPayloadFingerprint(ctx, input.RequestPayloadHash),
-		IsSubscriptionBill:         isSubscriptionBilling && !simpleModeKeyRateLimitOnly,
-		AccountRateMultiplier:      accountRateMultiplier,
-		APIKeyService:              input.APIKeyService,
-		Platform:                   quotaPlatform,
-		SimpleModeKeyRateLimitOnly: simpleModeKeyRateLimitOnly,
+		AgentBindingSnapshot:        agentBinding,
+		AgentRateApplied:            agentRateApplied,
+		AgentLegacyCommissionLookup: agentTokenBillingExcluded(ctx),
+		Cost:                        cost,
+		User:                        user,
+		APIKey:                      apiKey,
+		Account:                     account,
+		Subscription:                subscription,
+		RequestPayloadHash:          resolveUsageBillingPayloadFingerprint(ctx, input.RequestPayloadHash),
+		IsSubscriptionBill:          isSubscriptionBilling && !simpleModeKeyRateLimitOnly,
+		AccountRateMultiplier:       accountRateMultiplier,
+		APIKeyService:               input.APIKeyService,
+		Platform:                    quotaPlatform,
+		SimpleModeKeyRateLimitOnly:  simpleModeKeyRateLimitOnly,
 	}, s.billingDeps(), s.usageBillingRepo)
 
 	if billingErr != nil {

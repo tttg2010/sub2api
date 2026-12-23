@@ -10,6 +10,7 @@ import (
 // agentMemoryRepo 用于服务层单元测试，内部用一组 slice/map 模拟 PostgreSQL 的
 // 幂等与唯一性语义。生产实现见 repository/agent_commission_repo.go。
 type agentMemoryRepo struct {
+	globalBase  int
 	mu          sync.Mutex
 	nextAgentID int64
 	nextOfferID int64
@@ -573,6 +574,7 @@ func (r *agentMemoryRepo) ListAgentCustomers(_ context.Context, agentID int64, p
 			CustomerUserID: b.CustomerUserID,
 			BoundAt:        b.BoundAt,
 			SaleRateBp:     b.SaleRateBp,
+			BaseRateBp:     b.BaseRateBp, Source: b.Source, EndedAt: b.EndedAt, CustomerRateManaged: b.CustomerRateManaged,
 		}
 	}
 	for _, ev := range r.events {
@@ -613,6 +615,42 @@ func (r *agentMemoryRepo) ListAgentCustomers(_ context.Context, agentID int64, p
 func isHoldState(state string) bool {
 	_, ok := WithdrawalHoldStates[state]
 	return ok
+}
+
+func (r *agentMemoryRepo) GetBillingBinding(ctx context.Context, customerID int64) (*AgentBinding, error) {
+	b, err := r.GetBindingByCustomer(ctx, customerID)
+	if err == ErrAgentBindingNotFound || (b != nil && b.EndedAt != nil) {
+		return nil, nil
+	}
+	return b, err
+}
+
+func (r *agentMemoryRepo) UpdateCustomerRate(_ context.Context, in UpdateAgentCustomerRateInput) (*AgentCustomerRateResult, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	a := r.agentsByUser[in.ActorUserID]
+	if a == nil {
+		return nil, ErrAgentNotFound
+	}
+	var b *AgentBinding
+	for _, candidate := range r.bindings {
+		if candidate.CustomerUserID == in.CustomerUserID {
+			b = candidate
+			break
+		}
+	}
+	base := r.globalBase
+	if base == 0 {
+		base = 3000
+	}
+	if err := ValidateAgentCustomerRate(a, b, base, in); err != nil {
+		return nil, err
+	}
+	lo, hi := AgentCustomerRateBounds(a, base, b.BaseRateBp)
+	result := &AgentCustomerRateResult{CustomerRateManaged: true, CustomerUserID: b.CustomerUserID, PreviousSaleRateBp: b.SaleRateBp, SaleRateBp: in.SaleRateBp, EffectiveMinRateBp: lo, EffectiveMaxRateBp: hi}
+	b.SaleRateBp = in.SaleRateBp
+	b.CustomerRateManaged = true
+	return result, nil
 }
 
 // =========== 测试用假 Settings ==================================================

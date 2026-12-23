@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -80,13 +81,13 @@ UPDATE agents
        payout_verified = $10,
        notes = $11,
        updated_at = NOW()
- WHERE id = $1
-`, a.ID, a.Name, a.Status, a.ContractVersion, a.AllowMinRateBp, a.AllowMaxRateBp, a.DefaultSaleRateBp, a.Contact, a.PayoutAccount, a.PayoutVerified, a.Notes)
+ WHERE id = $1 AND updated_at = $12
+`, a.ID, a.Name, a.Status, a.ContractVersion, a.AllowMinRateBp, a.AllowMaxRateBp, a.DefaultSaleRateBp, a.Contact, a.PayoutAccount, a.PayoutVerified, a.Notes, a.UpdatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("update agent: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return nil, service.ErrAgentNotFound
+		return nil, service.ErrAgentProfileConflict
 	}
 	return r.GetAgent(ctx, a.ID)
 }
@@ -325,14 +326,40 @@ RETURNING id
 }
 
 func (r *agentCommissionRepository) GetBindingByCustomer(ctx context.Context, customerUserID int64) (*service.AgentBinding, error) {
+	return r.getBinding(ctx, customerUserID, false)
+}
+
+func (r *agentCommissionRepository) GetBillingBinding(ctx context.Context, customerUserID int64) (*service.AgentBinding, error) {
+	// Cheap candidate/gate precheck does not reference the new audit table:
+	// disabled feature and unbound users retain the legacy path. The final read
+	// still snapshots gate, binding rate and activation marker in ONE statement.
+	var candidate bool
+	if err := r.db.QueryRowContext(ctx, `SELECT EXISTS (
+ SELECT 1 FROM agent_bindings b WHERE b.customer_user_id = $1 AND b.ended_at IS NULL
+ AND (SELECT value FROM settings WHERE key = $2) = 'true')`, customerUserID, service.SettingKeyAgentCommissionEnabled).Scan(&candidate); err != nil {
+		return nil, err
+	}
+	if !candidate {
+		return nil, nil
+	}
+	b, err := r.getBinding(ctx, customerUserID, true)
+	if errors.Is(err, service.ErrAgentBindingNotFound) {
+		return nil, nil
+	}
+	return b, err
+}
+
+func (r *agentCommissionRepository) getBinding(ctx context.Context, customerUserID int64, billing bool) (*service.AgentBinding, error) {
 	row := r.db.QueryRowContext(ctx, `
-SELECT id, customer_user_id, agent_id, offer_id, sale_rate_bp, base_rate_bp, bound_at, ended_at, source
+SELECT id, customer_user_id, agent_id, offer_id, sale_rate_bp, base_rate_bp, bound_at, ended_at, source,
+       EXISTS (SELECT 1 FROM agent_customer_rate_changes c WHERE c.binding_id = agent_bindings.id)
   FROM agent_bindings WHERE customer_user_id = $1
-`, customerUserID)
+    AND (NOT $2 OR (ended_at IS NULL AND (SELECT value FROM settings WHERE key = $3) = 'true'))
+`, customerUserID, billing, service.SettingKeyAgentCommissionEnabled)
 	b := &service.AgentBinding{}
 	var endedAt sql.NullTime
 	if err := row.Scan(&b.ID, &b.CustomerUserID, &b.AgentID, &b.OfferID, &b.SaleRateBp,
-		&b.BaseRateBp, &b.BoundAt, &endedAt, &b.Source); err != nil {
+		&b.BaseRateBp, &b.BoundAt, &endedAt, &b.Source, &b.CustomerRateManaged); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, service.ErrAgentBindingNotFound
 		}
@@ -343,6 +370,89 @@ SELECT id, customer_user_id, agent_id, offer_id, sale_rate_bp, base_rate_bp, bou
 		b.EndedAt = &t
 	}
 	return b, nil
+}
+
+func (r *agentCommissionRepository) UpdateCustomerRate(ctx context.Context, in service.UpdateAgentCustomerRateInput) (*service.AgentCustomerRateResult, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	// Bound lock waits so an abandoned customer edit cannot stall settings writes.
+	if _, err := tx.ExecContext(ctx, `SET LOCAL lock_timeout = '2s'; SET LOCAL statement_timeout = '5s'`); err != nil {
+		return nil, err
+	}
+	// Lock settings including
+	// absent rows via a short table SHARE lock; concurrent admin upserts cannot
+	// change the feature gate or floor between validation and commit.
+	if _, err := tx.ExecContext(ctx, `LOCK TABLE settings IN SHARE MODE`); err != nil {
+		return nil, err
+	}
+	var enabled string
+	if err := tx.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = $1`, service.SettingKeyAgentCommissionEnabled).Scan(&enabled); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, service.ErrAgentFeatureDisabled
+		}
+		return nil, err
+	}
+	if enabled != "true" {
+		return nil, service.ErrAgentFeatureDisabled
+	}
+	globalBase := 3000
+	var raw string
+	err = tx.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = $1`, service.SettingKeyAgentDefaultBaseRateBp).Scan(&raw)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	if v, parseErr := strconv.Atoi(strings.TrimSpace(raw)); parseErr == nil && v >= 0 && v <= service.AgentDiscountRateMax {
+		globalBase = v
+	}
+	a, err := scanAgent(tx.QueryRowContext(ctx, `SELECT `+agentSelectCols+` FROM agents WHERE user_id = $1 FOR UPDATE`, in.ActorUserID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, service.ErrAgentNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	b := &service.AgentBinding{}
+	var ended sql.NullTime
+	err = tx.QueryRowContext(ctx, `SELECT id, customer_user_id, agent_id, sale_rate_bp, base_rate_bp, source, ended_at,
+ EXISTS (SELECT 1 FROM agent_customer_rate_changes c WHERE c.binding_id = agent_bindings.id)
+ FROM agent_bindings WHERE customer_user_id = $1 AND agent_id = $2 FOR UPDATE`, in.CustomerUserID, a.ID).
+		Scan(&b.ID, &b.CustomerUserID, &b.AgentID, &b.SaleRateBp, &b.BaseRateBp, &b.Source, &ended, &b.CustomerRateManaged)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, service.ErrAgentBindingNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if ended.Valid {
+		b.EndedAt = &ended.Time
+	}
+	if err := service.ValidateAgentCustomerRate(a, b, globalBase, in); err != nil {
+		return nil, err
+	}
+	lo, hi := service.AgentCustomerRateBounds(a, globalBase, b.BaseRateBp)
+	result := &service.AgentCustomerRateResult{CustomerRateManaged: true, CustomerUserID: b.CustomerUserID, SaleRateBp: in.SaleRateBp, PreviousSaleRateBp: b.SaleRateBp, EffectiveMinRateBp: lo, EffectiveMaxRateBp: hi}
+	if b.CustomerRateManaged && b.SaleRateBp == in.SaleRateBp {
+		if err := tx.Commit(); err != nil {
+			return nil, err
+		}
+		return result, nil
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE agent_bindings SET sale_rate_bp = $2 WHERE id = $1`, b.ID, in.SaleRateBp); err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO agent_customer_rate_changes
+ (binding_id, agent_id, customer_user_id, actor_user_id, old_sale_rate_bp, new_sale_rate_bp,
+ effective_min_rate_bp, effective_max_rate_bp, global_base_rate_bp, binding_base_rate_bp)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, b.ID, a.ID, b.CustomerUserID, in.ActorUserID, b.SaleRateBp, in.SaleRateBp, lo, hi, globalBase, b.BaseRateBp); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return result, nil
 }
 
 // ============================= Commission events & statements =================
@@ -849,7 +959,9 @@ SELECT b.customer_user_id,
        COALESCE(u.email, ''),
        COALESCE(o.label, ''),
        b.bound_at,
-       b.sale_rate_bp,
+        b.sale_rate_bp,
+        b.base_rate_bp, b.source, b.ended_at,
+        EXISTS (SELECT 1 FROM agent_customer_rate_changes c WHERE c.binding_id = b.id),
        COALESCE(SUM(e.charged_amount), 0)::double precision,
        COALESCE(SUM(e.commission), 0)::double precision
   FROM agent_bindings b
@@ -857,7 +969,7 @@ SELECT b.customer_user_id,
   LEFT JOIN users u ON u.id = b.customer_user_id
   LEFT JOIN agent_commission_events e ON e.agent_id = b.agent_id AND e.customer_user_id = b.customer_user_id
  WHERE b.agent_id = $1
- GROUP BY b.customer_user_id, u.email, o.label, b.bound_at, b.sale_rate_bp
+ GROUP BY b.id, b.customer_user_id, u.email, o.label, b.bound_at, b.sale_rate_bp, b.base_rate_bp, b.source, b.ended_at
  ORDER BY b.customer_user_id
  LIMIT $2 OFFSET $3
 `, agentID, pageSize, (page-1)*pageSize)
@@ -869,7 +981,7 @@ SELECT b.customer_user_id,
 	for rows.Next() {
 		cs := &service.AgentCustomerSummary{}
 		if err := rows.Scan(&cs.CustomerUserID, &cs.MaskedEmail, &cs.OfferLabel,
-			&cs.BoundAt, &cs.SaleRateBp, &cs.ChargedTotal, &cs.CommissionTotal); err != nil {
+			&cs.BoundAt, &cs.SaleRateBp, &cs.BaseRateBp, &cs.Source, &cs.EndedAt, &cs.CustomerRateManaged, &cs.ChargedTotal, &cs.CommissionTotal); err != nil {
 			return nil, 0, err
 		}
 		cs.MaskedEmail = maskEmail(cs.MaskedEmail)

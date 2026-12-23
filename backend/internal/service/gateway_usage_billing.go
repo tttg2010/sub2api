@@ -147,16 +147,19 @@ type usageLogBestEffortWriter interface {
 
 // postUsageBillingParams 统一扣费所需的参数
 type postUsageBillingParams struct {
-	Cost                  *CostBreakdown
-	User                  *User
-	APIKey                *APIKey
-	Account               *Account
-	Subscription          *UserSubscription
-	RequestPayloadHash    string
-	IsSubscriptionBill    bool
-	AccountRateMultiplier float64
-	APIKeyService         APIKeyQuotaUpdater
-	Platform              string // 来自 APIKey 关联 Group 的平台标识
+	AgentBindingSnapshot        *AgentBinding
+	AgentRateApplied            bool
+	AgentLegacyCommissionLookup bool // Unsupported modes retain only the old best-effort unmanaged hook.
+	Cost                        *CostBreakdown
+	User                        *User
+	APIKey                      *APIKey
+	Account                     *Account
+	Subscription                *UserSubscription
+	RequestPayloadHash          string
+	IsSubscriptionBill          bool
+	AccountRateMultiplier       float64
+	APIKeyService               APIKeyQuotaUpdater
+	Platform                    string // 来自 APIKey 关联 Group 的平台标识
 	// SimpleModeKeyRateLimitOnly opts the request into the simple-mode billing
 	// path that records only API-key 5h/1d/7d window usage. It must not trigger
 	// balance, subscription, account, platform, or lifetime-key-quota effects.
@@ -544,6 +547,20 @@ func writeAgentCommission(ctx context.Context, svc *AgentCommissionService, p *p
 	if !svc.IsEnabled(ctx) {
 		return
 	}
+	binding := p.AgentBindingSnapshot
+	// No fallback for resolved eligible-token absence. Excluded media retains
+	// the previous best-effort legacy hook, but never activates managed pricing.
+	if binding == nil && p.AgentLegacyCommissionLookup {
+		var err error
+		binding, err = svc.GetBinding(ctx, p.User.ID)
+		if err != nil {
+			slog.Warn("legacy agent commission binding lookup failed", "user_id", p.User.ID, "err", err)
+			return
+		}
+	}
+	if binding == nil || (binding.CustomerRateManaged && !p.AgentRateApplied) {
+		return
+	}
 	// DeductionKey 由 UsageBillingCommand 的 RequestID + APIKeyID 构造，与
 	// usage_billing_dedup 幂等键一致；为空说明走了 legacy 路径，不记代理事件。
 	sourceKey := strings.TrimSpace(p.DeductionKey)
@@ -555,13 +572,18 @@ func writeAgentCommission(ctx context.Context, svc *AgentCommissionService, p *p
 	if p.Cost.TotalCost > 0 {
 		listAmount = p.Cost.TotalCost
 	}
+	if p.AgentRateApplied && binding.SaleRateBp > 0 {
+		// Peak-adjusted reference makes base and margin use the same price basis.
+		listAmount = decimal.NewFromFloat(p.Cost.ActualCost).Mul(decimal.NewFromInt(10000)).Div(decimal.NewFromInt(int64(binding.SaleRateBp))).Round(8).InexactFloat64()
+	}
 	if _, err := svc.RecordCommission(ctx, CommissionEventInput{
-		SourceKind:     "usage",
-		SourceKey:      sourceKey,
-		CustomerUserID: p.User.ID,
-		Currency:       AgentCommissionCurrencyUSD,
-		ListAmount:     listAmount,
-		ChargedAmount:  p.Cost.ActualCost,
+		BindingSnapshot: binding,
+		SourceKind:      "usage",
+		SourceKey:       sourceKey,
+		CustomerUserID:  p.User.ID,
+		Currency:        AgentCommissionCurrencyUSD,
+		ListAmount:      listAmount,
+		ChargedAmount:   p.Cost.ActualCost,
 	}); err != nil {
 		slog.Warn("agent commission record failed",
 			"user_id", p.User.ID, "dedup_key", sourceKey, "err", err)
@@ -934,6 +956,13 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 	user := input.User
 	account := input.Account
 	subscription := input.Subscription
+	if (apiKey.Group != nil && apiKey.Group.FreeOpenAIFast) || result.ImageCount > 0 || result.AudioUsage != nil || result.SearchCount > 0 || result.CacheStorageTokenHours > 0 || result.Usage.ImageOutputTokens > 0 {
+		ctx = WithAgentTokenBillingExcluded(ctx)
+	}
+	agentBinding, err := agentBillingSnapshot(ctx, s.agentCommission, s.cfg, user, apiKey, subscription)
+	if err != nil {
+		return err
+	}
 	// 配额平台在入口即回退到选中账号平台，保证渠道定价作用域与末尾配额扣减同源。
 	quotaPlatform := input.QuotaPlatform
 	if quotaPlatform == "" {
@@ -998,6 +1027,11 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 		}
 	}
 
+	agentMultiplier, agentRateApplied := applyAgentCustomerTokenRate(agentBinding, apiKey, cost, pricingAt,
+		agentTokenBillingExcluded(ctx) || result.ImageCount > 0 || result.AudioUsage != nil || result.SearchCount > 0 || result.CacheStorageTokenHours > 0 || result.Usage.ImageOutputTokens > 0)
+	if agentRateApplied {
+		multiplier = agentMultiplier
+	}
 	// 判断计费方式：订阅模式 vs 余额模式
 	isSubscriptionBilling := subscription != nil && apiKey.Group != nil && apiKey.Group.IsSubscriptionType()
 	billingType := BillingTypeBalance
@@ -1034,17 +1068,20 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 
 	requestID := usageLog.RequestID
 	_, billingErr := applyUsageBilling(ctx, requestID, usageLog, &postUsageBillingParams{
-		Cost:                       cost,
-		User:                       user,
-		APIKey:                     apiKey,
-		Account:                    account,
-		Subscription:               subscription,
-		RequestPayloadHash:         resolveUsageBillingPayloadFingerprint(ctx, input.RequestPayloadHash),
-		IsSubscriptionBill:         isSubscriptionBilling && !simpleModeKeyRateLimitOnly,
-		AccountRateMultiplier:      accountRateMultiplier,
-		APIKeyService:              input.APIKeyService,
-		Platform:                   quotaPlatform,
-		SimpleModeKeyRateLimitOnly: simpleModeKeyRateLimitOnly,
+		AgentBindingSnapshot:        agentBinding,
+		AgentRateApplied:            agentRateApplied,
+		AgentLegacyCommissionLookup: agentTokenBillingExcluded(ctx),
+		Cost:                        cost,
+		User:                        user,
+		APIKey:                      apiKey,
+		Account:                     account,
+		Subscription:                subscription,
+		RequestPayloadHash:          resolveUsageBillingPayloadFingerprint(ctx, input.RequestPayloadHash),
+		IsSubscriptionBill:          isSubscriptionBilling && !simpleModeKeyRateLimitOnly,
+		AccountRateMultiplier:       accountRateMultiplier,
+		APIKeyService:               input.APIKeyService,
+		Platform:                    quotaPlatform,
+		SimpleModeKeyRateLimitOnly:  simpleModeKeyRateLimitOnly,
 	}, s.billingDeps(), s.usageBillingRepo)
 
 	if billingErr != nil {

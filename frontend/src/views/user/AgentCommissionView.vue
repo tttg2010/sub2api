@@ -126,6 +126,8 @@
           </div>
         </section>
 
+        <AgentCustomerRates :agent="agent" @agent-refreshed="agent = $event" />
+
         <!-- 日结 -->
         <section class="card">
           <header class="border-b border-gray-100 p-5 dark:border-dark-700">
@@ -273,6 +275,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import AgentCustomerRates from '@/components/agent/AgentCustomerRates.vue'
 import {
   agentCommissionAPI,
   formatBpAsDiscount,

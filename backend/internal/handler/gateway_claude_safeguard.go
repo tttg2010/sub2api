@@ -261,10 +261,12 @@ func (h *GatewayHandler) recordGatewayCyberPolicyIfMarked(
 	recordProvider := mark.EffectiveProvider(accountPlatform)
 	recordAction := mark.EffectiveAction()
 	recordCategory := mark.EffectiveCategory()
+	billingSnapshot := usageRecordContext(requestCtx, context.Background())
 
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
+		ctx = usageRecordContext(billingSnapshot, ctx)
 		if cmSvc != nil {
 			cmSvc.RecordCyberPolicyEvent(ctx, service.CyberPolicyRecordInput{
 				LogOnly:         cyberLogOnly,

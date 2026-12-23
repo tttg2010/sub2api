@@ -256,6 +256,11 @@ func (s *OpenAIGatewayService) resolveOpenAIProfitControlGate(ctx context.Contex
 	downstream := billingGroup.RateMultiplier
 	if userID, _ := ctx.Value(ctxkey.UserID).(int64); userID > 0 {
 		downstream = s.ResolveUserGroupRateMultiplier(ctx, userID, billingGroup.ID, billingGroup.RateMultiplier)
+		// The final usage classifier can exclude tools/media from the managed
+		// rate. The lower revenue bounds both possible settlements safely.
+		if !billingGroup.IsSubscriptionType() && !billingGroup.FreeOpenAIFast {
+			downstream = math.Min(downstream, AgentTokenRateFromContext(ctx, userID, downstream))
+		}
 	}
 	downstream *= billingGroup.PeakMultiplierAt(pricingAt)
 

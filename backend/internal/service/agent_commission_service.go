@@ -145,15 +145,15 @@ func (s *AgentCommissionService) UpdateAgentStatus(ctx context.Context, in Updat
 //
 // 兼容只传部分字段的 PATCH 语义：nil 或 0 视为「不改」。
 type UpdateAgentProfileInput struct {
-	AgentID            int64
-	Name               *string
-	AllowMinRateBp     *int
-	AllowMaxRateBp     *int
-	DefaultSaleRateBp  *int
-	Contact            *string
-	Notes              *string
-	ContractVersion    *string
-	PayoutAccount      *string
+	AgentID           int64
+	Name              *string
+	AllowMinRateBp    *int
+	AllowMaxRateBp    *int
+	DefaultSaleRateBp *int
+	Contact           *string
+	Notes             *string
+	ContractVersion   *string
+	PayoutAccount     *string
 }
 
 // UpdateAgentProfile 修改代理档案。
@@ -426,9 +426,19 @@ func (s *AgentCommissionService) RecordCommission(ctx context.Context, in Commis
 	if !s.IsEnabled(ctx) {
 		return false, nil
 	}
-	binding, err := s.GetBinding(ctx, in.CustomerUserID)
-	if err != nil || binding == nil {
-		return false, err
+	binding := in.BindingSnapshot
+	if binding == nil {
+		var err error
+		binding, err = s.GetBinding(ctx, in.CustomerUserID)
+		if err != nil {
+			return false, err
+		}
+	}
+	if binding == nil || binding.EndedAt != nil {
+		return false, nil
+	}
+	if binding.CustomerUserID != in.CustomerUserID {
+		return false, ErrAgentBindingNotFound
 	}
 	currency := agentFirstNonEmpty(in.Currency, AgentCommissionCurrencyUSD)
 	listAmount := QuantizeUsageBillingAmount(in.ListAmount)
@@ -679,7 +689,59 @@ func (s *AgentCommissionService) ListWithdrawalEvents(ctx context.Context, withd
 
 // ListAgentCustomers 代理端查看客户聚合数据。
 func (s *AgentCommissionService) ListAgentCustomers(ctx context.Context, agentID int64, page, pageSize int) ([]*AgentCustomerSummary, int, error) {
-	return s.repo.ListAgentCustomers(ctx, agentID, page, pageSize)
+	a, err := s.GetAgent(ctx, agentID)
+	if err != nil {
+		return nil, 0, err
+	}
+	items, total, err := s.repo.ListAgentCustomers(ctx, agentID, page, pageSize)
+	if err != nil {
+		return nil, 0, err
+	}
+	for _, item := range items {
+		item.EffectiveMinRateBp, item.EffectiveMaxRateBp = AgentCustomerRateBounds(a, a.BaseRateBp, item.BaseRateBp)
+		item.CanEditRate = a.Status == AgentStatusActive && item.Source == "register" && item.EndedAt == nil && item.EffectiveMinRateBp <= item.EffectiveMaxRateBp
+	}
+	return items, total, nil
+}
+
+func (s *AgentCommissionService) UpdateCustomerRate(ctx context.Context, in UpdateAgentCustomerRateInput) (*AgentCustomerRateResult, error) {
+	if !s.IsEnabled(ctx) {
+		return nil, ErrAgentFeatureDisabled
+	}
+	if in.ActorUserID <= 0 || in.CustomerUserID <= 0 {
+		return nil, infraerrors.BadRequest("AGENT_INPUT_INVALID", "authenticated user and customer are required")
+	}
+	if in.SaleRateBp <= 0 || in.SaleRateBp > AgentDiscountRateMax || in.ExpectedSaleRateBp < 0 {
+		return nil, ErrAgentRateOutOfRange
+	}
+	return s.repo.UpdateCustomerRate(ctx, in)
+}
+
+// AgentCustomerRateBounds is shared by the display and transactional validation.
+// A binding's contracted settlement base is immutable even if the global base falls.
+func AgentCustomerRateBounds(a *Agent, globalBase, bindingBase int) (int, int) {
+	return max(max(1, a.AllowMinRateBp), max(globalBase, bindingBase)), min(AgentDiscountRateMax, a.AllowMaxRateBp)
+}
+
+// ValidateAgentCustomerRate must be called with locked, current database records.
+func ValidateAgentCustomerRate(a *Agent, b *AgentBinding, globalBase int, in UpdateAgentCustomerRateInput) error {
+	if a.UserID != in.ActorUserID || b == nil || b.AgentID != a.ID || b.CustomerUserID != in.CustomerUserID {
+		return ErrAgentBindingNotFound
+	}
+	if a.Status != AgentStatusActive {
+		return ErrAgentDisabled
+	}
+	if b.EndedAt != nil || b.Source != "register" {
+		return ErrAgentCustomerNotEditable
+	}
+	if b.SaleRateBp != in.ExpectedSaleRateBp {
+		return ErrAgentRateConflict
+	}
+	lo, hi := AgentCustomerRateBounds(a, globalBase, b.BaseRateBp)
+	if in.SaleRateBp < lo || in.SaleRateBp > hi {
+		return ErrAgentRateOutOfRange
+	}
+	return nil
 }
 
 // ListStatements 代理或管理端查日账。

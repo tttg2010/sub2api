@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"log/slog"
+	"math"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 )
@@ -40,6 +41,11 @@ func (s *GatewayService) withGatewayProfitControlGate(ctx context.Context, group
 	downstream := billingGroup.RateMultiplier
 	if userID, _ := ctx.Value(ctxkey.UserID).(int64); userID > 0 {
 		downstream = s.ResolveUserGroupRateMultiplier(ctx, userID, billingGroup.ID, billingGroup.RateMultiplier)
+		// Actual usage may contain independently priced tools/media. Admit only
+		// against the lower of legacy and managed token revenue in that case.
+		if !billingGroup.IsSubscriptionType() && !billingGroup.FreeOpenAIFast {
+			downstream = math.Min(downstream, AgentTokenRateFromContext(ctx, userID, downstream))
+		}
 	}
 	downstream *= billingGroup.PeakMultiplierAt(pricingAt)
 	threshold := clampProfitControlThreshold(downstream * (1 - group.ProfitMinMargin - group.ProfitSafetyBuffer))
