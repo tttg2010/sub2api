@@ -4,6 +4,7 @@ import PaymentView from '../PaymentView.vue'
 import { PAYMENT_RECOVERY_STORAGE_KEY } from '@/components/payment/paymentFlow'
 import { formatPaymentAmount } from '@/components/payment/currency'
 import AmountInput from '@/components/payment/AmountInput.vue'
+import PaymentMethodSelector from '@/components/payment/PaymentMethodSelector.vue'
 import GateUSDTPanel from '@/components/payment/GateUSDTPanel.vue'
 import SubscriptionPlanCard from '@/components/payment/SubscriptionPlanCard.vue'
 import en from '@/i18n/locales/en'
@@ -317,6 +318,43 @@ describe('PaymentView dedicated USDT recharge', () => {
     expect(createOrder).not.toHaveBeenCalled()
     wrapper.unmount()
     routeState.query = {}
+  })
+})
+
+describe('PaymentView USDT among payment methods', () => {
+  const mountWith = async (overrides: Partial<CheckoutInfoResponse>) => {
+    routeState.query = {}
+    window.localStorage.clear()
+    getCheckoutInfo.mockResolvedValue(checkoutInfoFixture({ gate_usdt_enabled: true, gate_usdt_min: 10, gate_usdt_max: 100, ...overrides }))
+    const wrapper = shallowMount(PaymentView, { global: { stubs: { AppLayout: { template: '<div><slot /></div>' }, Teleport: true } } })
+    await flushPromises()
+    return wrapper
+  }
+
+  it('selects USDT first and keeps unconfigured Alipay disabled', async () => {
+    const wrapper = await mountWith({ methods: {} })
+    const selector = wrapper.getComponent(PaymentMethodSelector)
+    expect(selector.props('selected')).toBe('gate_usdt')
+    expect(selector.props('methods').map(({ type, available }) => [type, available])).toEqual([['gate_usdt', true], ['alipay', false]])
+    expect(wrapper.findComponent(GateUSDTPanel).exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('lets users switch to Alipay once a provider offers it', async () => {
+    const alipay = Object.values(checkoutInfoFixture().data.methods)[0]
+    const wrapper = await mountWith({ methods: { alipay } })
+    const selector = wrapper.getComponent(PaymentMethodSelector)
+    expect(selector.props('selected')).toBe('gate_usdt')
+    expect(selector.props('methods').map(({ type, available }) => [type, available])).toEqual([['gate_usdt', true], ['alipay', true]])
+    selector.vm.$emit('select', 'alipay')
+    await flushPromises()
+    expect(wrapper.findComponent(GateUSDTPanel).exists()).toBe(false)
+    expect(wrapper.findComponent(AmountInput).exists()).toBe(true)
+    expect(wrapper.findAllComponents(PaymentMethodSelector)).toHaveLength(1)
+    selector.vm.$emit('select', 'gate_usdt')
+    await flushPromises()
+    expect(wrapper.findComponent(GateUSDTPanel).exists()).toBe(true)
+    wrapper.unmount()
   })
 })
 

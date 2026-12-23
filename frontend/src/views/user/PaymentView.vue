@@ -45,7 +45,23 @@
               <p class="mt-1 text-base font-semibold text-gray-900 dark:text-white">{{ user?.username || '' }}</p>
               <p class="mt-0.5 text-sm font-medium text-green-600 dark:text-green-400">{{ t('payment.currentBalance') }}: {{ user?.balance?.toFixed(2) || '0.00' }}</p>
             </div>
-            <div v-if="enabledMethods.length === 0" class="card py-16 text-center">
+            <!-- USDT first. The selector sits above both flows so it does not move when switching. -->
+            <div v-if="gateUsdtAvailable" class="card p-6">
+              <PaymentMethodSelector
+                :methods="rechargeMethodOptions"
+                :selected="showGateUsdt ? GATE_USDT_METHOD : selectedMethod"
+                @select="selectRechargeMethod"
+              />
+            </div>
+            <!-- USDT orders never enter ordinary gateway orders. -->
+            <GateUSDTPanel
+              v-if="showGateUsdt"
+              :enabled="checkout.gate_usdt_enabled === true"
+              :min-amount="checkout.gate_usdt_min"
+              :max-amount="checkout.gate_usdt_max"
+              @completed="handleGateUSDTCompleted"
+            />
+            <div v-else-if="enabledMethods.length === 0" class="card py-16 text-center">
               <p class="text-gray-500 dark:text-gray-400">{{ t('payment.notAvailable') }}</p>
             </div>
             <template v-else>
@@ -69,7 +85,7 @@
               />
               <p v-if="amountError" class="mt-2 text-xs text-amber-600 dark:text-amber-300">{{ amountError }}</p>
             </div>
-            <div v-if="enabledMethods.length >= 1" class="card p-6">
+            <div v-if="!gateUsdtAvailable" class="card p-6">
               <PaymentMethodSelector
                 :methods="methodOptions"
                 :selected="selectedMethod"
@@ -172,7 +188,7 @@
                   </div>
                 </div>
               </div>
-              <div v-if="enabledMethods.length >= 1" class="card p-6">
+              <div v-if="subMethodOptions.length >= 1" class="card p-6">
                 <PaymentMethodSelector
                   :methods="subMethodOptions"
                   :selected="selectedMethod"
@@ -239,17 +255,8 @@
               </div>
             </template>
           </template>
-          <!-- Dedicated USDT balance top-up. This flow never enters ordinary gateway orders. -->
-          <template v-else-if="activeTab === 'gate-usdt'">
-            <GateUSDTPanel
-              :enabled="checkout.gate_usdt_enabled === true"
-              :min-amount="checkout.gate_usdt_min"
-              :max-amount="checkout.gate_usdt_max"
-              @completed="handleGateUSDTCompleted"
-            />
-          </template>
         </template>
-        <div v-if="(checkout.help_text || checkout.help_image_url) && paymentPhase === 'select' && !selectedPlan && activeTab !== 'gate-usdt'" class="card p-4">
+        <div v-if="(checkout.help_text || checkout.help_image_url) && paymentPhase === 'select' && !selectedPlan && !(activeTab === 'recharge' && showGateUsdt)" class="card p-4">
           <div class="flex flex-col items-center gap-3">
             <img v-if="checkout.help_image_url" :src="checkout.help_image_url" alt=""
               class="h-40 max-w-full cursor-pointer rounded-lg object-contain transition-opacity hover:opacity-80"
@@ -360,7 +367,7 @@ const loading = ref(true)
 const submitting = ref(false)
 const errorMessage = ref('')
 const errorHintMessage = ref('')
-const activeTab = ref<'recharge' | 'subscription' | 'gate-usdt'>('recharge')
+const activeTab = ref<'recharge' | 'subscription'>('recharge')
 const amount = ref<number | null>(null)
 const selectedMethod = ref('')
 const selectedPlan = ref<SubscriptionPlan | null>(null)
@@ -562,15 +569,20 @@ const subscriptionEnabled = computed(() => resolveFeatureFlag(appStore.cachedPub
 const visibleMethods = computed(() => getVisibleMethods(checkout.value.methods))
 const enabledMethods = computed(() => Object.keys(visibleMethods.value))
 
+const GATE_USDT_METHOD = 'gate_usdt'
+const gateUsdtAvailable = computed(() => !checkout.value.balance_disabled && checkout.value.gate_usdt_enabled === true)
+// Kept apart from selectedMethod, which subscriptions share and which must stay a gateway method.
+const gateUsdtSelected = ref(true)
+const showGateUsdt = computed(() => gateUsdtAvailable.value && (gateUsdtSelected.value || enabledMethods.value.length === 0))
+
+function selectRechargeMethod(type: string) {
+  gateUsdtSelected.value = type === GATE_USDT_METHOD
+  if (!gateUsdtSelected.value) selectedMethod.value = type
+}
+
 const tabs = computed(() => {
-  const result: { key: 'recharge' | 'subscription' | 'gate-usdt'; label: string }[] = []
-  // Do not render an unusable ordinary recharge screen when the deployment only exposes USDT.
-  const gateAvailable = !checkout.value.balance_disabled && checkout.value.gate_usdt_enabled === true
-  const ordinaryRechargeAvailable = !checkout.value.balance_disabled && (!gateAvailable || enabledMethods.value.length > 0)
-  if (ordinaryRechargeAvailable) result.push({ key: 'recharge', label: t('payment.tabTopUp') })
-  // When USDT is the only balance payment path, make it the first visible tab instead of
-  // landing on an unusable ordinary-payment placeholder. Subscription remains available beside it.
-  if (gateAvailable) result.push({ key: 'gate-usdt', label: t('payment.tabGateUsdt') })
+  const result: { key: 'recharge' | 'subscription'; label: string }[] = []
+  if (!checkout.value.balance_disabled) result.push({ key: 'recharge', label: t('payment.tabTopUp') })
   if (subscriptionEnabled.value) result.push({ key: 'subscription', label: t('payment.tabSubscribe') })
   return result
 })
@@ -702,6 +714,18 @@ const methodOptions = computed<PaymentMethodOption[]>(() =>
   })
 )
 
+// Alipay stays visible but disabled until an enabled provider offers it.
+const alipayPlaceholder = computed<PaymentMethodOption[]>(() =>
+  gateUsdtAvailable.value && !enabledMethods.value.some(isBuiltInAlipayMethod)
+    ? [{ type: 'alipay', fee_rate: 0, available: false, note: t('payment.methodNotOpen') }]
+    : []
+)
+const rechargeMethodOptions = computed<PaymentMethodOption[]>(() => [
+  { type: GATE_USDT_METHOD, fee_rate: 0, available: true, note: 'TRC20' },
+  ...methodOptions.value,
+  ...alipayPlaceholder.value,
+])
+
 const feeRate = computed(() => checkout.value?.recharge_fee_rate ?? 0)
 const feeAmount = computed(() =>
   feeRate.value > 0 && payBaseAmount.value > 0
@@ -761,7 +785,7 @@ function subscriptionTotalAmountForCurrency(value: number, currency: string): nu
 // Subscription-specific: method options based on gateway pay amount
 const subMethodOptions = computed<PaymentMethodOption[]>(() => {
   const price = selectedPlan.value?.price ?? 0
-  return enabledMethods.value.map((type) => {
+  const options = enabledMethods.value.map((type) => {
     const ml = visibleMethods.value[type]
     const currency = normalizePaymentCurrency(ml?.currency)
     return {
@@ -771,6 +795,7 @@ const subMethodOptions = computed<PaymentMethodOption[]>(() => {
       available: ml?.available !== false && amountFitsMethod(subscriptionTotalAmountForCurrency(price, currency), type),
     }
   })
+  return [...options, ...alipayPlaceholder.value]
 })
 
 const canSubmitSubscription = computed(() =>
@@ -1188,9 +1213,6 @@ onMounted(async () => {
   try {
     const res = await paymentAPI.getCheckoutInfo()
     checkout.value = res.data
-    if (route.query.tab === 'gate-usdt' && tabs.value.some(tab => tab.key === 'gate-usdt')) {
-      activeTab.value = 'gate-usdt'
-    }
     if (enabledMethods.value.length) {
       const order: readonly string[] = METHOD_ORDER
       const sorted = [...enabledMethods.value].sort((a, b) => {

@@ -296,6 +296,30 @@ func (r *agentMemoryRepo) ListPendingEvents(_ context.Context, serviceDay time.T
 	return out, nil
 }
 
+func (r *agentMemoryRepo) ListRecentEventsByAgent(_ context.Context, agentID int64, since time.Time, limit int) ([]*CommissionEvent, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if limit <= 0 {
+		limit = 100
+	}
+	out := make([]*CommissionEvent, 0)
+	for _, ev := range r.events {
+		if ev.AgentID != agentID {
+			continue
+		}
+		if ev.CreatedAt.Before(since) {
+			continue
+		}
+		cp := *ev
+		out = append(out, &cp)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID > out[j].ID })
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
 func (r *agentMemoryRepo) MarkEventsPosted(_ context.Context, statementID int64, eventIDs []int64) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

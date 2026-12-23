@@ -528,6 +528,34 @@ func (r *agentCommissionRepository) ListPendingEvents(ctx context.Context, servi
 	return out, rows.Err()
 }
 
+// ListRecentEventsByAgent 返回某代理在指定时间窗内的佣金事件，按 created_at 倒序。
+// 用于代理工作台的「近 N 分钟实时佣金」卡片；同时覆盖已入账、待入账、冲正、排除等状态，
+// 由上层根据 eligibility / posted_statement_id 判断展示色。
+func (r *agentCommissionRepository) ListRecentEventsByAgent(ctx context.Context, agentID int64, since time.Time, limit int) ([]*service.CommissionEvent, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 100
+	}
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT `+commissionEventSelectCols+`
+   FROM agent_commission_events
+  WHERE agent_id = $1 AND created_at >= $2
+  ORDER BY id DESC
+  LIMIT $3`, agentID, since, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := make([]*service.CommissionEvent, 0)
+	for rows.Next() {
+		ev, err := scanCommissionEvent(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ev)
+	}
+	return out, rows.Err()
+}
+
 func (r *agentCommissionRepository) MarkEventsPosted(ctx context.Context, statementID int64, eventIDs []int64) error {
 	if len(eventIDs) == 0 {
 		return nil

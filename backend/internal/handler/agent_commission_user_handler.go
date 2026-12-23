@@ -76,6 +76,27 @@ func (h *AgentCommissionUserHandler) GetWallet(c *gin.Context) {
 	response.Success(c, w)
 }
 
+// RecentCommissions GET /agent-commission/recent-commissions?minutes=10&limit=50
+// 返回代理本人近 N 分钟的实时佣金事件与统计，弥补 T+1 日结延迟。
+// minutes 支持 1..1440，默认 10；limit 支持 1..500，默认 50。
+func (h *AgentCommissionUserHandler) RecentCommissions(c *gin.Context) {
+	if !h.ensureEnabled(c) {
+		return
+	}
+	a, ok := h.loadAgent(c)
+	if !ok {
+		return
+	}
+	minutes, _ := strconv.Atoi(c.DefaultQuery("minutes", "10"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
+	window, err := h.agents.ListRecentCommissions(c.Request.Context(), a.ID, minutes, limit)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, window)
+}
+
 // ListStatements GET /agent-commission/statements
 func (h *AgentCommissionUserHandler) ListStatements(c *gin.Context) {
 	if !h.ensureEnabled(c) {

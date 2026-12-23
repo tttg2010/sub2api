@@ -306,6 +306,7 @@ export default {
     actualPay: 'Actual Payment',
     createOrder: 'Confirm Payment',
     methods: {
+      gate_usdt: 'USDT',
       easypay: 'EasyPay',
       alipay: 'Alipay',
       wxpay: 'WeChat Pay',
@@ -438,7 +439,7 @@ export default {
     noActiveSubscription: 'No active subscription',
     tabTopUp: 'Top Up',
     tabSubscribe: 'Subscribe',
-    tabGateUsdt: 'USDT balance',
+    methodNotOpen: 'Not available yet',
     gateUsdt: {
       title: 'USDT balance top-up',
       subtitle: 'Top up your USD balance only. This does not purchase a subscription.',

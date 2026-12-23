@@ -258,6 +258,22 @@ func (h *AgentCommissionHandler) ListAgentStatements(c *gin.Context) {
 	response.Paginated(c, items, int64(total), page, pageSize)
 }
 
+// RecentCommissions GET /admin/agent-commission/agents/:id/recent-commissions?minutes=10&limit=50
+func (h *AgentCommissionHandler) RecentCommissions(c *gin.Context) {
+	if !h.ensureEnabled(c) {
+		return
+	}
+	id, _ := strconv.ParseInt(c.Param("id"), 10, 64)
+	minutes, _ := strconv.Atoi(c.DefaultQuery("minutes", "10"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
+	window, err := h.agents.ListRecentCommissions(c.Request.Context(), id, minutes, limit)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, window)
+}
+
 // ----------------------- 提现受理 ---------------------------------------------
 
 type registerWithdrawalReq struct {

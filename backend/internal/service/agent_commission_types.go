@@ -329,6 +329,8 @@ type AgentCommissionRepository interface {
 	// 佣金事件 & 日结 & 钱包
 	InsertCommissionEvent(ctx context.Context, ev *CommissionEvent) (bool, error) // 返回 inserted=false 表示 SourceKey 已存在
 	ListPendingEvents(ctx context.Context, serviceDay time.Time) ([]*CommissionEvent, error)
+	// ListRecentEventsByAgent 查某代理在 since 之后产生的佣金事件，按最新优先，用于近 N 分钟卡片。
+	ListRecentEventsByAgent(ctx context.Context, agentID int64, since time.Time, limit int) ([]*CommissionEvent, error)
 	MarkEventsPosted(ctx context.Context, statementID int64, eventIDs []int64) error
 	CreateStatement(ctx context.Context, s *AgentStatementSummary, walletEntryBusinessKey string, memo string) (*AgentStatementSummary, error)
 	ListStatementsByAgent(ctx context.Context, agentID int64, page, pageSize int) ([]*AgentStatementSummary, int, error)

@@ -749,6 +749,74 @@ func (s *AgentCommissionService) ListStatements(ctx context.Context, agentID int
 	return s.repo.ListStatementsByAgent(ctx, agentID, page, pageSize)
 }
 
+// RecentCommissionWindow 代理工作台近 N 分钟实时佣金汇总。
+// 用于弥补 T+1 日结的信息延迟：代理消费后几秒内就能在这里看到待入账佣金。
+type RecentCommissionWindow struct {
+	WindowMinutes     int                `json:"window_minutes"`
+	WindowStartAt     time.Time          `json:"window_start_at"`
+	WindowEndAt       time.Time          `json:"window_end_at"`
+	Events            []*CommissionEvent `json:"events"`
+	EventCount        int                `json:"event_count"`
+	ChargedTotal      float64            `json:"charged_total"`      // 客户实扣合计（含所有 eligibility）
+	CommissionTotal   float64            `json:"commission_total"`   // 全部事件佣金合计（含负数冲正）
+	EligibleCommission float64           `json:"eligible_commission"` // 仅 eligible 且未入账的佣金（最可能次日入可用余额）
+	HeldCommission    float64            `json:"held_commission"`    // 挂起中的佣金
+	PostedCommission  float64            `json:"posted_commission"`  // 已入日账（T+1）的佣金
+}
+
+// ListRecentCommissions 返回近 N 分钟的佣金事件及统计。
+// minutes <= 0 使用默认 10 分钟；> 1440（24h）截断到 1440 分钟。
+func (s *AgentCommissionService) ListRecentCommissions(ctx context.Context, agentID int64, minutes, limit int) (*RecentCommissionWindow, error) {
+	if minutes <= 0 {
+		minutes = 10
+	}
+	if minutes > 24*60 {
+		minutes = 24 * 60
+	}
+	if limit <= 0 || limit > 500 {
+		limit = 100
+	}
+	now := s.now()
+	since := now.Add(-time.Duration(minutes) * time.Minute)
+	events, err := s.repo.ListRecentEventsByAgent(ctx, agentID, since, limit)
+	if err != nil {
+		return nil, err
+	}
+	window := &RecentCommissionWindow{
+		WindowMinutes: minutes,
+		WindowStartAt: since,
+		WindowEndAt:   now,
+		Events:        events,
+		EventCount:    len(events),
+	}
+	chargedD := decimal.Zero
+	commissionD := decimal.Zero
+	eligibleD := decimal.Zero
+	heldD := decimal.Zero
+	postedD := decimal.Zero
+	for _, ev := range events {
+		chargedD = chargedD.Add(decimal.NewFromFloat(ev.ChargedAmount))
+		c := decimal.NewFromFloat(ev.Commission)
+		commissionD = commissionD.Add(c)
+		if ev.PostedStatementID != nil {
+			postedD = postedD.Add(c)
+			continue
+		}
+		switch ev.Eligibility {
+		case "eligible", "":
+			eligibleD = eligibleD.Add(c)
+		case "held":
+			heldD = heldD.Add(c)
+		}
+	}
+	window.ChargedTotal = chargedD.Round(8).InexactFloat64()
+	window.CommissionTotal = commissionD.Round(8).InexactFloat64()
+	window.EligibleCommission = eligibleD.Round(8).InexactFloat64()
+	window.HeldCommission = heldD.Round(8).InexactFloat64()
+	window.PostedCommission = postedD.Round(8).InexactFloat64()
+	return window, nil
+}
+
 // ============================= 辅助函数 =============================
 
 func validateRateBounds(minBp, maxBp, defaultBp int) error {

@@ -330,6 +330,7 @@ export default {
     actualPay: '实付金额',
     createOrder: '确认支付',
     methods: {
+      gate_usdt: 'USDT',
       easypay: '易支付',
       alipay: '支付宝',
       wxpay: '微信支付',
@@ -462,7 +463,7 @@ export default {
     noActiveSubscription: '暂无有效订阅',
     tabTopUp: '充值',
     tabSubscribe: '订阅',
-    tabGateUsdt: 'USDT 余额',
+    methodNotOpen: '暂未开放',
     gateUsdt: {
       title: 'USDT 余额充值',
       subtitle: '只充值美元余额，不购买订阅。',

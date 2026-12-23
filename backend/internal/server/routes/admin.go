@@ -157,6 +157,7 @@ func registerAgentCommissionAdminRoutes(admin *gin.RouterGroup, h *handler.Handl
 			agents.DELETE("/:id/offers/:offer_id", h.Admin.AgentCommission.RevokeOffer)
 			agents.GET("/:id/customers", h.Admin.AgentCommission.ListAgentCustomers)
 			agents.GET("/:id/statements", h.Admin.AgentCommission.ListAgentStatements)
+			agents.GET("/:id/recent-commissions", h.Admin.AgentCommission.RecentCommissions)
 		}
 		withdrawals := root.Group("/withdrawals")
 		{

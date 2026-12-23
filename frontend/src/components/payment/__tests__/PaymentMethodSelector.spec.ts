@@ -35,6 +35,24 @@ describe('PaymentMethodSelector', () => {
     expect(wrapper.findAll('[data-testid="payment-method-label"]').every(label => label.classes().includes('truncate'))).toBe(true)
   })
 
+  it('puts USDT first and ignores clicks on a disabled method', async () => {
+    const wrapper = mount(PaymentMethodSelector, {
+      props: {
+        selected: 'gate_usdt',
+        methods: [
+          { type: 'alipay', fee_rate: 0, available: false, note: 'soon' },
+          { type: 'gate_usdt', fee_rate: 0, available: true },
+        ],
+      },
+    })
+    const [usdt, alipay] = wrapper.findAll('button')
+    expect(usdt.attributes('title')).toBe('gate_usdt')
+    expect(alipay.attributes('disabled')).toBeDefined()
+    expect(alipay.text()).toContain('soon')
+    await alipay.trigger('click')
+    expect(wrapper.emitted('select')).toBeUndefined()
+  })
+
   it('shows the configured display name for custom EasyPay methods', () => {
     const wrapper = mount(PaymentMethodSelector, {
       props: {
