@@ -290,6 +290,10 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	affiliateHandler := admin.NewAffiliateHandler(affiliateService, adminService)
 	agentCommissionRepository := repository.NewAgentCommissionRepository(client, db)
 	agentCommissionService := service.ProvideAgentCommissionService(agentCommissionRepository, settingService)
+	// 计费挂钩：把代理佣金服务后置注入 gateway，否则 writeAgentCommission 会因 svc==nil 直接 return，
+	// 导致 agent_commission_events 永远没有新行（历史真实事故：wire_gen 重生成时漏掉这两行）。
+	gatewayService.SetAgentCommissionService(agentCommissionService)
+	openAIGatewayService.SetAgentCommissionService(agentCommissionService)
 	agentCommissionHandler := admin.NewAgentCommissionHandler(agentCommissionService)
 	complianceHandler := admin.NewComplianceHandler(settingService)
 	auditLogRepository := repository.NewAuditLogRepository(db)
