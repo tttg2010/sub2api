@@ -328,6 +328,13 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 	if platform == service.PlatformGemini && sessionHash != "" {
 		sessionKey = "gemini:" + sessionHash
 	}
+	// 用户25上下文交接只依赖服务端认证主体、分组业务域和显式可信会话 ID。
+	// 普通请求不回注；后续仅在实际选中账号发生变化时读取摘要。
+	user25ContextState, err := h.prepareUser25ContextState(c, subject.UserID, apiKey.GroupID)
+	if err != nil {
+		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", err.Error())
+		return
+	}
 
 	// 查询粘性会话绑定的账号 ID
 	var sessionBoundAccountID int64
@@ -516,6 +523,16 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 
 			// 转发请求 - 根据账号平台分流
 			var result *service.ForwardResult
+			attemptBody := body
+			if handoffBody, injected, handoffErr := h.maybeInjectUser25Context(c, subject.UserID, user25ContextState, account.ID, attemptBody); handoffErr != nil {
+				if accountReleaseFunc != nil {
+					accountReleaseFunc()
+				}
+				writeUser25ContextHandoffError(h, c, handoffErr, streamStarted)
+				return
+			} else if injected {
+				attemptBody = handoffBody
+			}
 			requestCtx := c.Request.Context()
 			if fs.SwitchCount > 0 {
 				requestCtx = service.WithAccountSwitchCount(requestCtx, fs.SwitchCount, h.metadataBridgeEnabled())
@@ -530,12 +547,12 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 					reqModel,
 					"generateContent",
 					reqStream,
-					body,
+					attemptBody,
 					hasBoundSession,
 					service.WithForwardGeminiSession(derefGroupID(apiKey.GroupID), sessionKey),
 				)
 			} else {
-				result, err = h.geminiCompatService.Forward(requestCtx, c, account, body)
+				result, err = h.geminiCompatService.Forward(requestCtx, c, account, attemptBody)
 			}
 			if accountReleaseFunc != nil {
 				accountReleaseFunc()
@@ -608,6 +625,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				}
 				cancelBind()
 			}
+			h.commitUser25ContextAfterSuccess(c, subject.UserID, user25ContextState, account.ID)
 			// 捕获请求信息（用于异步记录，避免在 goroutine 中访问 gin.Context）
 			userAgent := c.GetHeader("User-Agent")
 			clientIP := ip.GetClientIP(c)
@@ -1086,6 +1104,27 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
 				return
 			}
+			if handoffBody, injected, handoffErr := h.maybeInjectUser25Context(c, subject.UserID, user25ContextState, account.ID, attemptParsedReq.Body.Bytes()); handoffErr != nil {
+				if accountReleaseFunc != nil {
+					accountReleaseFunc()
+				}
+				if queueRelease != nil {
+					queueRelease()
+				}
+				writeUser25ContextHandoffError(h, c, handoffErr, streamStarted)
+				return
+			} else if injected {
+				if err := attemptParsedReq.ReplaceBody(handoffBody); err != nil {
+					if accountReleaseFunc != nil {
+						accountReleaseFunc()
+					}
+					if queueRelease != nil {
+						queueRelease()
+					}
+					writeUser25ContextHandoffError(h, c, err, streamStarted)
+					return
+				}
+			}
 			attemptBody := attemptParsedReq.Body.Bytes()
 
 			// 转发请求 - 根据账号平台分流
@@ -1412,6 +1451,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 			}
 
 			submitForwardUsage(result)
+			h.commitUser25ContextAfterSuccess(c, subject.UserID, user25ContextState, account.ID)
 			// 转发成功，会话槽保持既有空闲超时语义
 			upstreamServedSession = true
 			return
