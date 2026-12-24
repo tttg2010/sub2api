@@ -202,6 +202,7 @@ func TestNewGatewayServiceWiresCompositeModelOwnershipResolver(t *testing.T) {
 		resolver,
 		nil,
 		nil,
+		nil, // agentCommission
 	)
 	require.Same(t, resolver, svc.compositeResolver)
 

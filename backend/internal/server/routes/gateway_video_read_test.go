@@ -745,11 +745,13 @@ func newVideoRouteHarness(t *testing.T, bridgeEnabled bool, groupPlatform string
 		concurrencyService, billingService, nil, billingCache, nil,
 		upstream, deferred, nil, nil, nil, nil, nil, nil, opt.channelSvc, pricingResolver,
 		compositeResolver, nil, nil,
+		nil, // agentCommission
 	)
 	openAIGateway := service.NewOpenAIGatewayService(
 		accountRepo, nil, nil, &videoRouteUserRepo{}, nil, rateRepo, &videoRouteStickyCache{},
 		cfg, nil, concurrencyService, billingService, nil, billingCache, upstream, deferred,
 		nil, nil, pricingResolver, opt.channelSvc, nil, nil, &videoRouteQuotaRepo{},
+		nil, // agentCommission
 	)
 	t.Cleanup(openAIGateway.CloseOpenAIWSPool)
 

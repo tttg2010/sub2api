@@ -399,8 +399,9 @@ func TestOpenAIResponsesHTTPPassthrough_CompositeRouteRecordsUpstreamModelAndMap
 				&openAIWSUsageHandlerAccountRepoStub{account: account}, usageRepo, nil, nil, nil, nil, nil, cfg,
 				nil, nil, service.NewBillingService(cfg, nil), nil, billing, upstream, &service.DeferredService{},
 				nil, nil, nil, nil, nil, nil, nil,
+				nil, // agentCommission
 			)
-			h := NewOpenAIGatewayHandler(gateway, service.NewConcurrencyService(nil), billing,
+			h := NewOpenAIGatewayHandler(gateway, service.NewConcurrencyService(nil, nil), billing,
 				service.NewAPIKeyService(nil, nil, nil, nil, nil, nil, cfg), nil, nil, nil, nil, cfg)
 
 			groupID := int64(28)

@@ -35,6 +35,7 @@ func newTestOpenAIGatewayServiceForHandler(upstream service.HTTPUpstream) *servi
 		nil, nil, nil, nil, nil,
 		upstream,
 		nil, nil, nil, nil, nil, nil, nil, nil,
+		
 	)
 }
 
