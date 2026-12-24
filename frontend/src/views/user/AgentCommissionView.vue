@@ -394,7 +394,7 @@ const support = ref<SupportContact | null>(null)
 // V1.2 近 N 分钟实时佣金
 const recent = ref<RecentCommissionWindow | null>(null)
 const recentLoading = ref(false)
-const windowMinutes = ref<number>(10)
+const windowMinutes = ref<number>(60)
 let recentTimer: number | null = null
 
 const wechatOpen = ref(false)

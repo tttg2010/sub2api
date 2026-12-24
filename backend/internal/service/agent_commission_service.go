@@ -706,7 +706,7 @@ type RecentCommissionWindow struct {
 // minutes <= 0 使用默认 10 分钟；> 1440（24h）截断到 1440 分钟。
 func (s *AgentCommissionService) ListRecentCommissions(ctx context.Context, agentID int64, minutes, limit int) (*RecentCommissionWindow, error) {
 	if minutes <= 0 {
-		minutes = 10
+		minutes = 60
 	}
 	if minutes > 24*60 {
 		minutes = 24 * 60

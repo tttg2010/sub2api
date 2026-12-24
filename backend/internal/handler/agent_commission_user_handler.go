@@ -87,7 +87,7 @@ func (h *AgentCommissionUserHandler) RecentCommissions(c *gin.Context) {
 	if !ok {
 		return
 	}
-	minutes, _ := strconv.Atoi(c.DefaultQuery("minutes", "10"))
+	minutes, _ := strconv.Atoi(c.DefaultQuery("minutes", "60"))
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
 	window, err := h.agents.ListRecentCommissions(c.Request.Context(), a.ID, minutes, limit)
 	if err != nil {

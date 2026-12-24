@@ -1010,11 +1010,15 @@ func NewGatewayService(
 	compositeResolver *CompositeRouteResolver,
 	balanceNotifyService *BalanceNotifyService,
 	userPlatformQuotaRepo UserPlatformQuotaRepository,
+	// V1.2 代理佣金服务：构造期注入，避免 wire_gen 重生成时手动 Set 被漏掉。
+	// nil 时 writeAgentCommission 静默跳过，不影响计费主流程。
+	agentCommission *AgentCommissionService,
 ) *GatewayService {
 	userGroupRateTTL := resolveUserGroupRateCacheTTL(cfg)
 	modelsListTTL := resolveModelsListCacheTTL(cfg)
 
 	svc := &GatewayService{
+		agentCommission: agentCommission,
 		accountRepo:           accountRepo,
 		groupRepo:             groupRepo,
 		usageLogRepo:          usageLogRepo,
