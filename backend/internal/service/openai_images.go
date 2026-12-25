@@ -1208,8 +1208,20 @@ func (s *OpenAIGatewayService) handleOpenAIImagesStreamingResponse(
 		fallbackBody.Reset()
 		fallbackBytes = 0
 		if direct != nil && strings.HasSuffix(gjson.GetBytes(dataBytes, "type").String(), ".completed") {
+			// codex 直调通道只接受画幅比例，2K / 4K 档在这里补齐后再交给尺寸检测与计费。
+			if resized, changed := resizeCodexImagesEvent(dataBytes, direct); changed {
+				dataBytes = resized
+			}
 			if size := detectOpenAIImageResultSize(gjson.GetBytes(dataBytes, "b64_json").String()); size != "" {
 				dataBytes, _ = sjson.SetBytes(dataBytes, "size", size)
+			}
+			for i, item := range gjson.GetBytes(dataBytes, "data").Array() {
+				if size := detectOpenAIImageResultSize(item.Get("b64_json").String()); size != "" {
+					dataBytes, _ = sjson.SetBytes(dataBytes, fmt.Sprintf("data.%d.size", i), size)
+					if i == 0 {
+						dataBytes, _ = sjson.SetBytes(dataBytes, "size", size)
+					}
+				}
 			}
 		}
 		mergeOpenAIUsage(&usage, dataBytes)
@@ -1252,6 +1264,15 @@ func (s *OpenAIGatewayService) handleOpenAIImagesStreamingResponse(
 			// 既有流式契约在 url 模式同时保留 b64_json。
 			if b64 != "" {
 				dataBytes, _ = sjson.SetBytes(dataBytes, "b64_json", b64)
+			}
+			for i, item := range gjson.GetBytes(dataBytes, "data").Array() {
+				if encoded := item.Get("b64_json").String(); encoded != "" {
+					itemFormat := item.Get("output_format").String()
+					if itemFormat == "" {
+						itemFormat = format
+					}
+					dataBytes, _ = sjson.SetBytes(dataBytes, fmt.Sprintf("data.%d.url", i), "data:"+openAIImageOutputMIMEType(itemFormat)+";base64,"+encoded)
+				}
 			}
 		}
 		if !clientDisconnected {
