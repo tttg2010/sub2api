@@ -583,6 +583,22 @@ func TestGracefulSupervisor_BlueGreenHotUpgrade_ZeroDroppedRequestsAndDrainsStre
 
 	// v1 must STILL be alive waiting for its hijacked WebSocket session until client closes it!
 	require.NoError(t, syscall.Kill(v1.PID, 0), "retiring v1 worker must stay alive while WebSocket is open")
+
+	// Queue the next release while v1 still owns a WebSocket. It must not
+	// allocate a third worker/pool, and v2 must keep serving throughout.
+	copyTestBinary(t, binPath)
+	writeHelperConfig(t, cfgPath, helperModeConfig{Version: "3.0.0", Address: addr})
+	require.NoError(t, syscall.Kill(v2.PID, syscall.SIGUSR2))
+	require.Eventually(t, func() bool {
+		p, fetchErr := fetchVersion(addr)
+		return fetchErr == nil && p.PID == v2.PID
+	}, time.Second, 20*time.Millisecond)
+	require.Never(t, func() bool {
+		p, fetchErr := fetchVersion(addr)
+		return fetchErr != nil || p.PID != v2.PID
+	}, 600*time.Millisecond, 25*time.Millisecond, "queued reload must wait for the retiring worker")
+	require.NoError(t, syscall.Kill(v1.PID, 0), "queuing another release must not abort the old WebSocket")
+
 	_, err = io.WriteString(wsConn, "bye\n")
 	require.NoError(t, err)
 	wsBye, err := wsReader.ReadString('\n')
@@ -594,12 +610,8 @@ func TestGracefulSupervisor_BlueGreenHotUpgrade_ZeroDroppedRequestsAndDrainsStre
 		return errors.Is(syscall.Kill(v1.PID, 0), syscall.ESRCH)
 	}, 5*time.Second, 25*time.Millisecond)
 
-	// Upgrade 2: second consecutive atomic binary swap (2.0.0 -> 3.0.0, overwriting .backup)
-	// triggered by sending SIGUSR2 directly to WORKER v2's PID (as seen in ss/lsof)!
-	time.Sleep(300 * time.Millisecond) // clear 250ms coalesce window
-	copyTestBinary(t, binPath)
-	writeHelperConfig(t, cfgPath, helperModeConfig{Version: "3.0.0", Address: addr})
-	require.NoError(t, syscall.Kill(v2.PID, syscall.SIGUSR2))
+	// The queued release must proceed automatically once v1 has retired;
+	// sending another reload signal must not be necessary.
 
 	var v3 *versionPayload
 	require.Eventually(t, func() bool {

@@ -636,6 +636,13 @@ func (s *AccountTestService) testClaudeAccountConnection(c *gin.Context, account
 	if account.IsOAuth() {
 		apiURL = testClaudeAPIURL
 		authToken = account.GetCredential("access_token")
+		if s.claudeTokenProvider != nil {
+			var err error
+			authToken, err = s.claudeTokenProvider.GetAccessTokenForInspection(ctx, account)
+			if err != nil {
+				return s.sendErrorAndEnd(c, err.Error())
+			}
+		}
 		if authToken == "" {
 			return s.sendErrorAndEnd(c, "No access token available")
 		}

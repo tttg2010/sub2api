@@ -55,6 +55,7 @@ type GrokOAuthRefreshMutationRepository interface {
 // TokenRefreshService OAuth token自动刷新服务
 // 定期检查并刷新即将过期的token
 type TokenRefreshService struct {
+	renewalAudit     renewalAuditStore
 	accountRepo      AccountRepository
 	candidatePager   OAuthRefreshCandidatePager
 	registrations    []tokenRefreshRegistration
@@ -299,7 +300,13 @@ type providerRefreshAttemptGate interface {
 
 type rateLimitedOAuthRefreshExecutor struct {
 	OAuthRefreshExecutor
-	acquireRate func(context.Context) (func(), error)
+	acquireRate     func(context.Context) (func(), error)
+	schedulableOnly bool
+}
+
+func (e *rateLimitedOAuthRefreshExecutor) CanRefresh(account *Account) bool {
+	return e != nil && e.OAuthRefreshExecutor != nil && account != nil &&
+		(!e.schedulableOnly || account.Schedulable) && e.OAuthRefreshExecutor.CanRefresh(account)
 }
 
 func (e *rateLimitedOAuthRefreshExecutor) Refresh(ctx context.Context, account *Account) (map[string]any, error) {
@@ -490,6 +497,9 @@ func (s *TokenRefreshService) processRefreshContext(parent context.Context) {
 	}
 	ctx, cancel := context.WithTimeout(parent, s.cycleTimeout())
 	defer cancel()
+	ctx, auditCycle := s.beginRenewalAudit(ctx)
+	auditStatus, auditReason := "interrupted", "scan_incomplete"
+	defer func() { s.finishRenewalAudit(auditCycle, auditStatus, auditReason) }()
 
 	pager := s.candidatePager
 	if pager == nil {
@@ -544,6 +554,7 @@ func (s *TokenRefreshService) processRefreshContext(parent context.Context) {
 		}
 		accounts := page.Accounts
 		if !page.HasMore && page.NextAfterID == 0 && len(accounts) == 0 {
+			auditStatus, auditReason = "completed", ""
 			s.setCandidateAfterID(0)
 			break
 		}
@@ -572,6 +583,7 @@ func (s *TokenRefreshService) processRefreshContext(parent context.Context) {
 		afterID = page.NextAfterID
 		s.setCandidateAfterID(afterID)
 		if !page.HasMore {
+			auditStatus, auditReason = "completed", ""
 			s.setCandidateAfterID(0)
 			break
 		}
@@ -611,12 +623,19 @@ func (s *TokenRefreshService) processCandidatePage(
 	groups := make(map[string][]*Account)
 	for i := range accounts {
 		account := &accounts[i]
+		if s.cfg != nil && s.cfg.SchedulableOnly && !account.Schedulable {
+			s.auditRenewalSkipped(ctx, account, "skipped", "not_schedulable")
+			stats.skipped++
+			continue
+		}
 		state := providerStates[account.Platform]
 		if state == nil || state.registration.refresher == nil || !state.registration.refresher.CanRefresh(account) {
+			s.auditRenewalSkipped(ctx, account, "skipped", "not_supported")
 			continue
 		}
 		stats.oauth++
 		if !state.registration.refresher.NeedsRefresh(account, refreshWindow) {
+			s.auditRenewalSkipped(ctx, account, "not_due", "outside_refresh_window")
 			continue
 		}
 		stats.needsRefresh++
@@ -675,14 +694,16 @@ func (s *TokenRefreshService) processProviderAccounts(
 			defer wg.Done()
 			for account := range jobs {
 				if ctx.Err() != nil || state.isTripped() {
+					s.auditRenewalSkipped(ctx, account, "skipped", "cycle_stopped_or_provider_paused")
 					results <- refreshResult{accountID: account.ID, err: errRefreshSkipped}
 					continue
 				}
 				if state.isTripped() {
+					s.auditRenewalSkipped(ctx, account, "skipped", "cycle_stopped_or_provider_paused")
 					results <- refreshResult{accountID: account.ID, err: errRefreshSkipped}
 					continue
 				}
-				err := s.refreshWithRetryWithRateGate(ctx, account, state.registration.refresher, state.registration.executor, refreshWindow, state)
+				err := s.auditedRenewal(ctx, account, state, refreshWindow)
 				state.recordResult(err)
 				results <- refreshResult{accountID: account.ID, err: err}
 			}
@@ -868,10 +889,11 @@ func (s *TokenRefreshService) refreshWithRetryWithRateGate(
 		// 优先使用统一 API（带分布式锁 + DB 重读保护）
 		if s.refreshAPI != nil && executor != nil {
 			actualExecutor := executor
-			if acquireRate != nil {
+			if acquireRate != nil || (s.cfg != nil && s.cfg.SchedulableOnly) {
 				actualExecutor = &rateLimitedOAuthRefreshExecutor{
 					OAuthRefreshExecutor: executor,
 					acquireRate:          acquireRate,
+					schedulableOnly:      s.cfg != nil && s.cfg.SchedulableOnly,
 				}
 			}
 			result, refreshErr := s.refreshAPI.RefreshIfNeeded(attemptCtx, account, actualExecutor, refreshWindow)
@@ -927,6 +949,9 @@ func (s *TokenRefreshService) refreshWithRetryWithRateGate(
 		}
 		attemptTimedOut := errors.Is(attemptCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil
 		cancelAttempt()
+		if credentialsPersisted {
+			observeRenewalCredentials(ctx, account)
+		}
 		releaseAttempt()
 		persistedAfterAttemptDeadline := attemptTimedOut && credentialsPersisted && err == nil
 		if attemptTimedOut && !shortCircuit && !persistedAfterAttemptDeadline && !isProviderScopedTerminalRefreshError(err) {

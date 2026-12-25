@@ -1,3 +1,4 @@
+import renewalLogs from './renewalLogs'
 import adminAccessKeys from './adminAccessKeys'
 import mcp from './mcp'
 import landing from './landing'
@@ -10,6 +11,7 @@ import misc from './misc'
 import support from './support'
 
 export default {
+  renewalLogs,
   adminAccessKeys,
   mcp,
   ...landing,

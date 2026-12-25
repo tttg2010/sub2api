@@ -726,6 +726,8 @@ func normalizeWeChatConnectConfig(cfg *WeChatConnectConfig) {
 
 // TokenRefreshConfig OAuth token自动刷新配置
 type TokenRefreshConfig struct {
+	// Skip manually stopped/quarantined accounts in background renewal.
+	SchedulableOnly bool `mapstructure:"schedulable_only"`
 	// 是否启用自动刷新
 	Enabled bool `mapstructure:"enabled"`
 	// 检查间隔（分钟）

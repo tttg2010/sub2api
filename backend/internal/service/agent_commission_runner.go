@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"log/slog"
-	"strings"
 	"sync"
 	"time"
 )
@@ -11,19 +10,20 @@ import (
 // AgentCommissionRunner 周期性地执行 T+1 日结：每隔 settleInterval 检查一次，
 // 判断是否已进入「北京时间次日 10:00」。若是，则结算昨日的待入账事件。
 //
-// 生产部署只需启动一次；多实例时应结合 schema 中 agent_daily_statements 的
-// 唯一键（agent + service_day + currency + revision）防重，服务层再提供分布式
-// 锁即可。本实现仅做了本地互斥，避免同一进程里的两个 ticker 并行跑。
+// 本地互斥避免同一 runner 重入；跨进程结算由 repository 的事务锁串行化，
+// 账单、钱包和事件入账标记在同一事务内提交。
 type AgentCommissionRunner struct {
-	svc            *AgentCommissionService
-	interval       time.Duration
-	settleHour     int
-	dryRun         bool
-	mu             sync.Mutex
-	lastRun        time.Time
-	onceStop       sync.Once
-	stop           chan struct{}
-	runningCounter int32
+	svc         *AgentCommissionService
+	interval    time.Duration
+	settleHour  int
+	dryRun      bool
+	mu          sync.Mutex
+	lastRun     time.Time
+	lifecycleMu sync.Mutex
+	started     bool
+	stopped     bool
+	cancel      context.CancelFunc
+	done        chan struct{}
 }
 
 // NewAgentCommissionRunner 组装 runner；interval 推荐 ≤ 5 分钟便于观察。
@@ -39,7 +39,6 @@ func NewAgentCommissionRunner(svc *AgentCommissionService, interval time.Duratio
 		svc:        svc,
 		interval:   interval,
 		settleHour: settleHour,
-		stop:       make(chan struct{}),
 	}
 }
 
@@ -48,7 +47,9 @@ func (r *AgentCommissionRunner) SetDryRun(v bool) {
 	if r == nil {
 		return
 	}
+	r.mu.Lock()
 	r.dryRun = v
+	r.mu.Unlock()
 }
 
 // Start 立即在后台执行一次，并开启定时任务。
@@ -56,39 +57,63 @@ func (r *AgentCommissionRunner) Start(ctx context.Context) {
 	if r == nil || r.svc == nil {
 		return
 	}
+	r.lifecycleMu.Lock()
+	if r.started || r.stopped {
+		r.lifecycleMu.Unlock()
+		return
+	}
+	runCtx, cancel := context.WithCancel(ctx)
+	r.cancel = cancel
+	r.done = make(chan struct{})
+	r.started = true
+	done := r.done
+	r.lifecycleMu.Unlock()
 	go func() {
+		defer close(done)
+		defer cancel()
 		ticker := time.NewTicker(r.interval)
 		defer ticker.Stop()
-		r.RunOnce(ctx)
+		r.RunOnce(runCtx)
 		for {
 			select {
-			case <-ctx.Done():
-				return
-			case <-r.stop:
+			case <-runCtx.Done():
 				return
 			case <-ticker.C:
-				r.RunOnce(ctx)
+				r.RunOnce(runCtx)
 			}
 		}
 	}()
 }
 
-// Stop 终止后台循环；重复调用安全。
+// Stop cancels in-flight work and joins the loop before database cleanup.
+// Concurrent calls and stopping before Start are safe; a stopped runner cannot restart.
 func (r *AgentCommissionRunner) Stop() {
 	if r == nil {
 		return
 	}
-	r.onceStop.Do(func() { close(r.stop) })
+	r.lifecycleMu.Lock()
+	r.stopped = true
+	cancel, done := r.cancel, r.done
+	r.lifecycleMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	if done != nil {
+		<-done
+	}
 }
 
 // RunOnce 判定是否已跨过「昨日业务日 + settleHour」，并执行结算。
 // 为了避免重复，同一个业务日只跑一次成功结算；失败后下一次 tick 会再尝试。
 func (r *AgentCommissionRunner) RunOnce(ctx context.Context) {
-	if r == nil || r.svc == nil || !r.svc.IsEnabled(ctx) {
+	if r == nil || r.svc == nil || ctx.Err() != nil {
 		return
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if ctx.Err() != nil || !r.svc.IsEnabled(ctx) || ctx.Err() != nil {
+		return
+	}
 
 	now := time.Now()
 	yesterday := startOfDayInShanghai(now).Add(-24 * time.Hour)
@@ -114,19 +139,8 @@ func (r *AgentCommissionRunner) RunOnce(ctx context.Context) {
 	}
 	posted, err := r.svc.Settle(ctx, yesterday)
 	if err != nil {
-		// 「已存在同日账」视为幂等成功：进程重启后 lastRun 清零，命中 unique
-		// 冲突时视为已结算过。NextStatementRevision 保证补结 revision 一定递增，
-		// 真正的冲突只会发生在"已有事件被别的进程同时结算"的罕见竞态，
-		// 两边结果一致即可继续。
-		msg := strings.ToLower(err.Error())
-		if strings.Contains(msg, "duplicate key") ||
-			strings.Contains(msg, "agent_daily_statements_unique") ||
-			strings.Contains(msg, "agent_wallet_entries_business_unique") {
-			slog.Info("agent commission settle already applied, skipping",
-				"service_day", yesterday.Format("2006-01-02"))
-			r.lastRun = yesterday
-			return
-		}
+		// Every failure rolls back the complete settlement. A uniqueness error
+		// is not proof of success; leave lastRun unchanged so the job can retry.
 		slog.Warn("agent commission settle failed",
 			"service_day", yesterday.Format("2006-01-02"), "err", err)
 		return

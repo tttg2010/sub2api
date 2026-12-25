@@ -700,6 +700,12 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/admin/oauth-renewal-logs',
+    name: 'AdminRenewalLogs',
+    component: () => import('@/views/admin/RenewalLogsView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, title: 'Automatic Renewal Logs', titleKey: 'renewalLogs.title', descriptionKey: 'renewalLogs.description' }
+  },
+  {
     path: '/admin/usage',
     name: 'AdminUsage',
     component: () => import('@/views/admin/UsageView.vue'),

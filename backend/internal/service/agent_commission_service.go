@@ -499,7 +499,20 @@ func (s *AgentCommissionService) Settle(ctx context.Context, serviceDay time.Tim
 	if !s.IsEnabled(ctx) {
 		return 0, nil
 	}
-	events, err := s.repo.ListPendingEvents(ctx, serviceDay)
+	posted := 0
+	err := s.repo.WithSettlement(ctx, serviceDay, func(repo AgentSettlementRepository) error {
+		var err error
+		posted, err = s.settleOnRepository(ctx, serviceDay, repo)
+		return err
+	})
+	if err != nil {
+		return 0, err // Do not report success when the transaction/commit failed.
+	}
+	return posted, nil
+}
+
+func (s *AgentCommissionService) settleOnRepository(ctx context.Context, serviceDay time.Time, repo AgentSettlementRepository) (int, error) {
+	events, err := repo.ListPendingEvents(ctx, serviceDay)
 	if err != nil {
 		return 0, err
 	}
@@ -535,7 +548,7 @@ func (s *AgentCommissionService) Settle(ctx context.Context, serviceDay time.Tim
 			if net <= 0 {
 				continue
 			}
-			revision, err := s.repo.NextStatementRevision(ctx, agentID, serviceDay, currency)
+			revision, err := repo.NextStatementRevision(ctx, agentID, serviceDay, currency)
 			if err != nil {
 				return posted, err
 			}
@@ -560,11 +573,11 @@ func (s *AgentCommissionService) Settle(ctx context.Context, serviceDay time.Tim
 				memoSuffix = fmt.Sprintf("（补结 v%d）", revision)
 			}
 			memo := fmt.Sprintf("T+1 日结 %s 共 %d 笔%s", serviceDay.Format("2006-01-02"), len(evs), memoSuffix)
-			created, err := s.repo.CreateStatement(ctx, statement, businessKey, memo)
+			created, err := repo.CreateStatement(ctx, statement, businessKey, memo)
 			if err != nil {
 				return posted, err
 			}
-			if err := s.repo.MarkEventsPosted(ctx, created.ID, eventIDs); err != nil {
+			if err := repo.MarkEventsPosted(ctx, created.ID, eventIDs); err != nil {
 				return posted, err
 			}
 			posted++
@@ -752,16 +765,16 @@ func (s *AgentCommissionService) ListStatements(ctx context.Context, agentID int
 // RecentCommissionWindow 代理工作台近 N 分钟实时佣金汇总。
 // 用于弥补 T+1 日结的信息延迟：代理消费后几秒内就能在这里看到待入账佣金。
 type RecentCommissionWindow struct {
-	WindowMinutes     int                `json:"window_minutes"`
-	WindowStartAt     time.Time          `json:"window_start_at"`
-	WindowEndAt       time.Time          `json:"window_end_at"`
-	Events            []*CommissionEvent `json:"events"`
-	EventCount        int                `json:"event_count"`
-	ChargedTotal      float64            `json:"charged_total"`      // 客户实扣合计（含所有 eligibility）
-	CommissionTotal   float64            `json:"commission_total"`   // 全部事件佣金合计（含负数冲正）
-	EligibleCommission float64           `json:"eligible_commission"` // 仅 eligible 且未入账的佣金（最可能次日入可用余额）
-	HeldCommission    float64            `json:"held_commission"`    // 挂起中的佣金
-	PostedCommission  float64            `json:"posted_commission"`  // 已入日账（T+1）的佣金
+	WindowMinutes      int                `json:"window_minutes"`
+	WindowStartAt      time.Time          `json:"window_start_at"`
+	WindowEndAt        time.Time          `json:"window_end_at"`
+	Events             []*CommissionEvent `json:"events"`
+	EventCount         int                `json:"event_count"`
+	ChargedTotal       float64            `json:"charged_total"`       // 客户实扣合计（含所有 eligibility）
+	CommissionTotal    float64            `json:"commission_total"`    // 全部事件佣金合计（含负数冲正）
+	EligibleCommission float64            `json:"eligible_commission"` // 仅 eligible 且未入账的佣金（最可能次日入可用余额）
+	HeldCommission     float64            `json:"held_commission"`     // 挂起中的佣金
+	PostedCommission   float64            `json:"posted_commission"`   // 已入日账（T+1）的佣金
 }
 
 // ListRecentCommissions 返回近 N 分钟的佣金事件及统计。

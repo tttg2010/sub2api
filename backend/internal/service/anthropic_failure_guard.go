@@ -96,14 +96,17 @@ func (g *anthropicFailureGuard) record(key anthropicFaultKey, id int64, now time
 		w = anthropicFailureWindow{}
 	}
 	w.last = now
+	// Repeated failures on an already-counted account do not consume another
+	// distinct-account slot. Keep its normal credential/cooldown handling
+	// available even after the budget is full; never admit a fourth account.
+	for _, existing := range w.accounts[:w.n] {
+		if existing == id {
+			g.windows[key] = w
+			return true
+		}
+	}
 	allowed := w.n < anthropicFailureBudget
 	if allowed {
-		for _, existing := range w.accounts[:w.n] {
-			if existing == id {
-				g.windows[key] = w
-				return true
-			}
-		}
 		w.accounts[w.n] = id
 		w.n++
 		if w.n == anthropicFailureBudget {

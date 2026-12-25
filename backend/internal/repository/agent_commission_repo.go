@@ -17,8 +17,9 @@ import (
 // agentCommissionRepository 用 ent 的 Tx 复用现有 withTx 机制，
 // 同一事务内写扣费事实与佣金事件；非事务路径直接使用底层 *sql.DB。
 type agentCommissionRepository struct {
-	client *dbent.Client
-	db     *sql.DB
+	client       *dbent.Client
+	db           *sql.DB
+	settlementTx *sql.Tx
 }
 
 // NewAgentCommissionRepository 构造并注入到 wire。
@@ -508,7 +509,7 @@ func scanCommissionEvent(row interface{ Scan(...any) error }) (*service.Commissi
 }
 
 func (r *agentCommissionRepository) ListPendingEvents(ctx context.Context, serviceDay time.Time) ([]*service.CommissionEvent, error) {
-	rows, err := r.db.QueryContext(ctx,
+	rows, err := r.settlementDB().QueryContext(ctx,
 		`SELECT `+commissionEventSelectCols+`
    FROM agent_commission_events
   WHERE service_day = $1 AND posted_statement_id IS NULL
@@ -560,7 +561,7 @@ func (r *agentCommissionRepository) MarkEventsPosted(ctx context.Context, statem
 	if len(eventIDs) == 0 {
 		return nil
 	}
-	_, err := r.db.ExecContext(ctx, `
+	result, err := r.settlementDB().ExecContext(ctx, `
 UPDATE agent_commission_events
    SET posted_statement_id = $1
  WHERE id = ANY($2) AND posted_statement_id IS NULL
@@ -568,15 +569,36 @@ UPDATE agent_commission_events
 	if err != nil {
 		return fmt.Errorf("mark events posted: %w", err)
 	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != int64(len(eventIDs)) {
+		return fmt.Errorf("mark events posted: expected %d events, claimed %d", len(eventIDs), n)
+	}
 	return nil
 }
 
 func (r *agentCommissionRepository) CreateStatement(ctx context.Context, s *service.AgentStatementSummary, walletBusinessKey, memo string) (*service.AgentStatementSummary, error) {
+	if r.settlementTx != nil {
+		return createAgentStatementTx(ctx, r.settlementTx, s, walletBusinessKey, memo)
+	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	created, err := createAgentStatementTx(ctx, tx, s, walletBusinessKey, memo)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return created, nil
+}
+
+func createAgentStatementTx(ctx context.Context, tx *sql.Tx, s *service.AgentStatementSummary, walletBusinessKey, memo string) (*service.AgentStatementSummary, error) {
 	row := tx.QueryRowContext(ctx, `
 INSERT INTO agent_daily_statements
   (agent_id, service_day, currency, revision, event_count, gross_charged, base_total, commission_total, adjustment_total, net_total, status, posted_at)
@@ -598,15 +620,12 @@ RETURNING id, posted_at
 	}); err != nil {
 		return nil, err
 	}
-	if err := tx.Commit(); err != nil {
-		return nil, err
-	}
 	return s, nil
 }
 
 func (r *agentCommissionRepository) NextStatementRevision(ctx context.Context, agentID int64, serviceDay time.Time, currency string) (int, error) {
 	var max sql.NullInt64
-	err := r.db.QueryRowContext(ctx, `
+	err := r.settlementDB().QueryRowContext(ctx, `
 SELECT MAX(revision) FROM agent_daily_statements
  WHERE agent_id = $1 AND service_day = $2 AND currency = $3
 `, agentID, serviceDay, currency).Scan(&max)

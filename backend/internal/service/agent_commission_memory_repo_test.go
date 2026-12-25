@@ -61,6 +61,39 @@ func walletKey(agent int64, currency string) string {
 	return currency + "|" + string(rune(agent))
 }
 
+func (r *agentMemoryRepo) WithSettlement(ctx context.Context, _ time.Time, fn func(AgentSettlementRepository) error) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	// Private working state models rollback and prevents reads of uncommitted
+	// wallet/event changes. Its methods lock a different mutex.
+	tx := newAgentMemoryRepo()
+	tx.nextStmtID = r.nextStmtID
+	for id, v := range r.events {
+		cp := *v
+		tx.events[id] = &cp
+	}
+	for id, v := range r.statements {
+		cp := *v
+		tx.statements[id] = &cp
+	}
+	for id, v := range r.wallets {
+		cp := *v
+		tx.wallets[id] = &cp
+	}
+	for id, v := range r.walletEntries {
+		tx.walletEntries[id] = v
+	}
+	if err := fn(tx); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	r.nextStmtID, r.events, r.statements = tx.nextStmtID, tx.events, tx.statements
+	r.wallets, r.walletEntries = tx.wallets, tx.walletEntries
+	return nil
+}
+
 // ================== Agents =====================================================
 
 func (r *agentMemoryRepo) CreateAgent(_ context.Context, a *Agent) (*Agent, error) {

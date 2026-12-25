@@ -303,7 +303,19 @@ var (
 )
 
 // AgentCommissionRepository 定义仓储层能力，由 Postgres 实现；单测用内存桩实现。
+// AgentSettlementRepository exposes only operations that participate in the
+// same settlement transaction. A caller must not retain it after the callback.
+type AgentSettlementRepository interface {
+	ListPendingEvents(context.Context, time.Time) ([]*CommissionEvent, error)
+	NextStatementRevision(context.Context, int64, time.Time, string) (int, error)
+	CreateStatement(context.Context, *AgentStatementSummary, string, string) (*AgentStatementSummary, error)
+	MarkEventsPosted(context.Context, int64, []int64) error
+}
+
 type AgentCommissionRepository interface {
+	// WithSettlement serializes settlement and commits statements, wallet
+	// entries and event markers atomically, including across application workers.
+	WithSettlement(context.Context, time.Time, func(AgentSettlementRepository) error) error
 	// Agents / Offers / Bindings
 	CreateAgent(ctx context.Context, a *Agent) (*Agent, error)
 	UpdateAgent(ctx context.Context, a *Agent) (*Agent, error)

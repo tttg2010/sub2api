@@ -95,6 +95,11 @@ func RegisterAdminRoutes(
 
 		// 使用记录管理
 		registerUsageRoutes(admin, h)
+		if h.Admin.RenewalLog != nil {
+			admin.GET("/oauth-renewal-logs/summary", h.Admin.RenewalLog.Summary)
+			admin.GET("/oauth-renewal-logs/cycles", h.Admin.RenewalLog.Cycles)
+			admin.GET("/oauth-renewal-logs/entries", h.Admin.RenewalLog.Entries)
+		}
 
 		// 用户属性管理
 		registerUserAttributeRoutes(admin, h)

@@ -347,6 +347,7 @@ type AccountUsageService struct {
 	accountRepo             AccountRepository
 	usageLogRepo            UsageLogRepository
 	usageFetcher            ClaudeUsageFetcher
+	claudeTokenProvider     *ClaudeTokenProvider
 	geminiQuotaService      *GeminiQuotaService
 	antigravityQuotaFetcher *AntigravityQuotaFetcher
 	grokQuotaFetcher        *GrokQuotaFetcher
@@ -1827,6 +1828,13 @@ func mergeAccountDailyUpstreamErrors(stats *usagestats.AccountUsageStatsResponse
 // 如果有缓存的 Fingerprint，则使用缓存的 User-Agent 等信息
 func (s *AccountUsageService) fetchOAuthUsageRaw(ctx context.Context, account *Account) (*ClaudeUsageResponse, error) {
 	accessToken := account.GetCredential("access_token")
+	if account.Platform == PlatformAnthropic && account.Type == AccountTypeOAuth && s.claudeTokenProvider != nil && adminaccess.RestrictedFromContext(ctx) == nil {
+		var err error
+		accessToken, err = s.claudeTokenProvider.GetAccessTokenForInspection(ctx, account)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if accessToken == "" {
 		return nil, fmt.Errorf("no access token available")
 	}

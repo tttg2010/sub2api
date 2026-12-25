@@ -300,7 +300,10 @@ func RunSupervisor(cfg SupervisorConfig) int {
 		if shuttingDown {
 			return false, 0
 		}
-		if spawning != nil {
+		// A retiring worker still owns requests and a complete resource pool.
+		// Coalesce additional reloads until it exits instead of accumulating
+		// another active/candidate pair alongside that retiring generation.
+		if spawning != nil || len(draining) > 0 {
 			pendingReload = true
 			return false, 0
 		}
@@ -450,6 +453,16 @@ func RunSupervisor(cfg SupervisorConfig) int {
 	for {
 		if shuttingDown && allWorkersExited() {
 			return 0
+		}
+		// Revisit queued reloads after exit events as well as READY. In
+		// particular, a failed candidate or a long-lived retiring WebSocket
+		// must not strand the queued release or start it before retirement.
+		if pendingReload && !shuttingDown && active != nil && spawning == nil && len(draining) == 0 {
+			pendingReload = false
+			lastReloadTriggeredAt = time.Time{}
+			if done, code := triggerReload(); done {
+				return code
+			}
 		}
 
 		select {

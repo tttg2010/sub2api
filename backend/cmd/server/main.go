@@ -235,9 +235,15 @@ func runMainServer(rt *graceful.Runtime) {
 	}
 	log.Printf("Server started on %s (pid=%d, boot_id=%s)", listenAddr, os.Getpid(), sysutil.BootID())
 
-	var stopBackground func()
-	if app.Lifecycle != nil {
-		stopBackground = app.Lifecycle.StopBackground
+	stopBackground := func() {
+		// Retiring workers must stop settlement at drain start, not after the
+		// last potentially long HTTP/WebSocket request has completed.
+		if app.AgentCommissionRunner != nil {
+			app.AgentCommissionRunner.Stop()
+		}
+		if app.Lifecycle != nil {
+			app.Lifecycle.StopBackground()
+		}
 	}
 
 	select {
