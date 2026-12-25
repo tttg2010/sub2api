@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "baseline_commit": "622b2c6821f3654caa41672b52b533ce9a7d6c67",
+  "baseline_parent_commit": "cc76ada84be690fd238f37d8292f197a50e19fe8",
+  "source_archive_sha256": "578f7080776839a2059506862b32a9974c207fbb16c8e848d39ac712e03b9763",
+  "binary_sha256": "593ac2d4ba22fb75884fc4ca682d394caad37b90dacff7f5135a501e7ba82142",
+  "release_dir": "/opt/sub2api/releases/20261225-renewal-logs",
+  "manifest_path": "/opt/sub2api/releases/20261225-renewal-logs/manifest.json",
+  "source_archive_path": "/opt/sub2api/releases/20261225-renewal-logs/source.tar.gz"
+}
