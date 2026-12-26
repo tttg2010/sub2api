@@ -65,9 +65,9 @@ type RegisterRequest struct {
 	TurnstileToken        string `json:"turnstile_token"`
 	TencentCaptchaTicket  string `json:"tencent_captcha_ticket"`
 	TencentCaptchaRandstr string `json:"tencent_captcha_randstr"`
-	PromoCode             string `json:"promo_code"`      // 注册优惠码
-	InvitationCode        string `json:"invitation_code"` // 邀请码
-	AffCode               string `json:"aff_code"`        // 邀请返利码
+	PromoCode             string `json:"promo_code"`       // 注册优惠码
+	InvitationCode        string `json:"invitation_code"`  // 邀请码
+	AffCode               string `json:"aff_code"`         // 邀请返利码
 	AgentIntentKey        string `json:"agent_intent_key"` // V1.2 代理报价意向 key
 	AgreementAccepted     bool   `json:"agreement_accepted"`
 	AgreementRevision     string `json:"agreement_revision"`
@@ -624,8 +624,11 @@ type ValidateInvitationCodeResponse struct {
 // ValidateInvitationCode 验证邀请码（公开接口，注册前调用）
 // POST /api/v1/auth/validate-invitation-code
 func (h *AuthHandler) ValidateInvitationCode(c *gin.Context) {
-	// 检查邀请码功能是否启用
-	if h.settingSvc == nil || !h.settingSvc.IsInvitationCodeEnabled(c.Request.Context()) {
+	// 邀请码字段兼容两类邀请码：开启平台邀请码时接受 redeem 邀请码或推广
+	// 返利码；仅开启返利功能时也允许推广返利码通过预校验。
+	invitationEnabled := h.settingSvc != nil && h.settingSvc.IsInvitationCodeEnabled(c.Request.Context())
+	affiliateEnabled := h.settingSvc != nil && h.settingSvc.IsAffiliateEnabled(c.Request.Context())
+	if !invitationEnabled && !affiliateEnabled {
 		response.Success(c, ValidateInvitationCodeResponse{
 			Valid:     false,
 			ErrorCode: "INVITATION_CODE_DISABLED",
@@ -639,9 +642,19 @@ func (h *AuthHandler) ValidateInvitationCode(c *gin.Context) {
 		return
 	}
 
-	// 验证邀请码
-	redeemCode, err := h.redeemService.GetByCode(c.Request.Context(), req.Code)
-	if err != nil {
+	// 验证邀请码：优先按平台一次性邀请码校验，不匹配时再按推广返利码校验。
+	var redeemCode *service.RedeemCode
+	var err error
+	if invitationEnabled && h.redeemService != nil {
+		redeemCode, err = h.redeemService.GetByCode(c.Request.Context(), req.Code)
+	}
+	if err != nil || redeemCode == nil {
+		// 注册页同一字段也允许填写推广返利码（aff_code）；它不是一次性
+		// redeem 邀请码，但仍可作为有效邀请完成注册并绑定返利关系。
+		if h.authService != nil && h.authService.IsValidInviterCode(c.Request.Context(), req.Code) {
+			response.Success(c, ValidateInvitationCodeResponse{Valid: true})
+			return
+		}
 		response.Success(c, ValidateInvitationCodeResponse{
 			Valid:     false,
 			ErrorCode: "INVITATION_CODE_NOT_FOUND",
@@ -651,6 +664,10 @@ func (h *AuthHandler) ValidateInvitationCode(c *gin.Context) {
 
 	// 检查类型和状态
 	if redeemCode.Type != service.RedeemTypeInvitation {
+		if h.authService != nil && h.authService.IsValidInviterCode(c.Request.Context(), req.Code) {
+			response.Success(c, ValidateInvitationCodeResponse{Valid: true})
+			return
+		}
 		response.Success(c, ValidateInvitationCodeResponse{
 			Valid:     false,
 			ErrorCode: "INVITATION_CODE_INVALID",
@@ -659,6 +676,10 @@ func (h *AuthHandler) ValidateInvitationCode(c *gin.Context) {
 	}
 
 	if redeemCode.Status != service.StatusUnused {
+		if h.authService != nil && h.authService.IsValidInviterCode(c.Request.Context(), req.Code) {
+			response.Success(c, ValidateInvitationCodeResponse{Valid: true})
+			return
+		}
 		response.Success(c, ValidateInvitationCodeResponse{
 			Valid:     false,
 			ErrorCode: "INVITATION_CODE_USED",

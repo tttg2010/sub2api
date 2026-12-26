@@ -5,6 +5,7 @@ import RegisterView from '@/views/auth/RegisterView.vue'
 const {
   getPublicSettingsMock,
   registerMock,
+  validateInvitationCodeMock,
   showErrorMock,
   pushMock,
   verifyActionMock,
@@ -12,6 +13,7 @@ const {
 } = vi.hoisted(() => ({
   getPublicSettingsMock: vi.fn(),
   registerMock: vi.fn(),
+  validateInvitationCodeMock: vi.fn(),
   showErrorMock: vi.fn(),
   pushMock: vi.fn(),
   verifyActionMock: vi.fn(),
@@ -77,7 +79,8 @@ vi.mock('@/api/auth', async () => {
   const actual = await vi.importActual<typeof import('@/api/auth')>('@/api/auth')
   return {
     ...actual,
-    getPublicSettings: (...args: unknown[]) => getPublicSettingsMock(...args)
+    getPublicSettings: (...args: unknown[]) => getPublicSettingsMock(...args),
+    validateInvitationCode: (...args: unknown[]) => validateInvitationCodeMock(...args)
   }
 })
 
@@ -113,6 +116,8 @@ describe('RegisterView', () => {
     showErrorMock.mockReset()
     pushMock.mockReset()
     verifyActionMock.mockReset()
+    validateInvitationCodeMock.mockReset()
+    validateInvitationCodeMock.mockResolvedValue({ valid: false, error_code: 'INVITATION_CODE_NOT_FOUND' })
     appStoreMock.cachedPublicSettings = null
     appStoreMock.showWarning.mockReset()
     routeQuery.aff = undefined
@@ -282,6 +287,36 @@ describe('RegisterView', () => {
     await wrapper.get('form').trigger('submit.prevent')
     await flushPromises()
 
+    expect(registerMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        email: 'invitee@example.com',
+        invitation_code: '648AVJ9TMXTF',
+        aff_code: '648AVJ9TMXTF'
+      })
+    )
+  })
+
+  it('submits an affiliate code after backend accepts it as a valid invitation code', async () => {
+    routeQuery.aff = '648AVJ9TMXTF'
+    getPublicSettingsMock.mockResolvedValueOnce({
+      ...publicSettings,
+      invitation_code_enabled: true,
+      turnstile_enabled: false
+    })
+    validateInvitationCodeMock.mockResolvedValue({ valid: true })
+
+    const wrapper = mountRegister()
+    await flushPromises()
+    await wrapper.get('#email').setValue('invitee@example.com')
+    await wrapper.get('#password').setValue('secret-123')
+    await wrapper.get('#confirmPassword').setValue('secret-123')
+    await flushPromises()
+    await new Promise((resolve) => setTimeout(resolve, 550))
+    await flushPromises()
+    await wrapper.get('form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(validateInvitationCodeMock).toHaveBeenCalledWith('648AVJ9TMXTF')
     expect(registerMock).toHaveBeenCalledWith(
       expect.objectContaining({
         email: 'invitee@example.com',

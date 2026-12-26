@@ -236,21 +236,33 @@ func (s *AuthService) RegisterWithVerificationAndAgreement(ctx context.Context, 
 	// 检查是否需要邀请码
 	var invitationRedeemCode *RedeemCode
 	if s.settingService != nil && s.settingService.IsInvitationCodeEnabled(ctx) {
-		if invitationCode == "" {
+		// 两类邀请码共用注册页邀请码字段：代理商邀请码（redeem）或推广返利码
+		// （aff_code）。aff_code 已在请求中单独提交时，也视为填写了邀请码。
+		submittedInviteCode := strings.TrimSpace(invitationCode)
+		if submittedInviteCode == "" {
+			submittedInviteCode = strings.TrimSpace(affiliateCode)
+		}
+		if submittedInviteCode == "" {
 			return "", nil, ErrInvitationCodeRequired
 		}
-		// 验证邀请码
-		redeemCode, err := s.redeemRepo.GetByCode(ctx, invitationCode)
-		if err != nil {
-			logger.LegacyPrintf("service.auth", "[Auth] Invalid invitation code: %s, error: %v", invitationCode, err)
+		// 同一输入框兼容两类邀请码：优先按一次性 redeem 邀请码校验，
+		// redeem 不匹配时再按推广返利码校验。推广返利码不占用 redeem
+		// 次数，注册成功后由下面的 affiliate 绑定流程处理。
+		var redeemCode *RedeemCode
+		var err error
+		if s.redeemRepo != nil {
+			redeemCode, err = s.redeemRepo.GetByCode(ctx, submittedInviteCode)
+		}
+		if err == nil && redeemCode != nil && redeemCode.Type == RedeemTypeInvitation && redeemCode.CanUse() {
+			invitationRedeemCode = redeemCode
+		} else if s.affiliateService != nil && s.affiliateService.IsValidInviterCode(ctx, submittedInviteCode) {
+			// 以邀请码字段实际填写的推广返利码为准；避免同一请求里
+			// invitation_code 与 aff_code 不一致时绑定到另一人。
+			affiliateCode = submittedInviteCode
+		} else {
+			logger.LegacyPrintf("service.auth", "[Auth] Invalid invitation or affiliate code: %s, error: %v", submittedInviteCode, err)
 			return "", nil, ErrInvitationCodeInvalid
 		}
-		// 检查类型和状态
-		if redeemCode.Type != RedeemTypeInvitation || !redeemCode.CanUse() {
-			logger.LegacyPrintf("service.auth", "[Auth] Invitation code invalid: type=%s, status=%s", redeemCode.Type, redeemCode.Status)
-			return "", nil, ErrInvitationCodeInvalid
-		}
-		invitationRedeemCode = redeemCode
 	}
 
 	// 检查是否需要邮件验证
@@ -360,6 +372,12 @@ func (s *AuthService) RegisterWithVerificationAndAgreement(ctx context.Context, 
 	}
 
 	return token, user, nil
+}
+
+// IsValidInviterCode reports whether code belongs to an enabled affiliate
+// profile and can be used in the registration invitation field.
+func (s *AuthService) IsValidInviterCode(ctx context.Context, rawCode string) bool {
+	return s != nil && s.affiliateService != nil && s.affiliateService.IsValidInviterCode(ctx, rawCode)
 }
 
 // SendVerifyCodeResult 发送验证码返回结果

@@ -335,6 +335,19 @@ func (s *AffiliateService) BindInviterByCode(ctx context.Context, userID int64, 
 	return nil
 }
 
+// IsValidInviterCode checks whether a code belongs to an existing affiliate
+// profile. It is used by registration to distinguish a推广返利码 from the
+// separate one-time redeem invitation code when both are accepted in the same
+// registration field.
+func (s *AffiliateService) IsValidInviterCode(ctx context.Context, rawCode string) bool {
+	code := strings.ToUpper(strings.TrimSpace(rawCode))
+	if code == "" || s == nil || s.repo == nil || !s.IsEnabled(ctx) || !isValidAffiliateCodeFormat(code) {
+		return false
+	}
+	summary, err := s.repo.GetAffiliateByCode(ctx, code)
+	return err == nil && summary != nil && summary.UserID > 0
+}
+
 func (s *AffiliateService) AccrueInviteRebate(ctx context.Context, inviteeUserID int64, baseRechargeAmount float64) (float64, error) {
 	return s.AccrueInviteRebateForOrder(ctx, inviteeUserID, baseRechargeAmount, nil)
 }
