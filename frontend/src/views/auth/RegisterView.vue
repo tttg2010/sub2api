@@ -189,7 +189,12 @@
         </div>
 
         <!-- Affiliate Invitation Code Input (Optional) -->
-        <div v-else-if="affiliateEnabled" data-testid="affiliate-invitation-field">
+        <!--
+          Keep this independent from the platform invitation-code field. The
+          affiliate link uses ?aff=... and must remain visible (and editable)
+          even when the separate invitation-code feature is enabled.
+        -->
+        <div v-if="affiliateEnabled" data-testid="affiliate-invitation-field">
           <label for="affiliate_code" class="input-label">
             {{ t('auth.invitationCodeLabel') }}
             <span class="ml-1 text-xs font-normal text-gray-400 dark:text-dark-500">({{ t('common.optional') }})</span>

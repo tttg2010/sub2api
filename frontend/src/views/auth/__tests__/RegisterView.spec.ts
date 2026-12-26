@@ -40,9 +40,17 @@ const publicSettings = {
   google_oauth_enabled: false
 }
 
+const routeQuery = vi.hoisted(() => ({
+  aff: undefined as string | undefined,
+  aff_code: undefined as string | undefined,
+  offer: undefined as string | undefined,
+  offer_code: undefined as string | undefined,
+  promo: undefined as string | undefined
+}))
+
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: pushMock }),
-  useRoute: () => ({ query: {} })
+  useRoute: () => ({ query: routeQuery })
 }))
 
 vi.mock('vue-i18n', () => ({
@@ -107,6 +115,11 @@ describe('RegisterView', () => {
     verifyActionMock.mockReset()
     appStoreMock.cachedPublicSettings = null
     appStoreMock.showWarning.mockReset()
+    routeQuery.aff = undefined
+    routeQuery.aff_code = undefined
+    routeQuery.offer = undefined
+    routeQuery.offer_code = undefined
+    routeQuery.promo = undefined
     sessionStorage.removeItem('register_data')
     localStorage.clear()
     verifyActionMock.mockResolvedValue({ token: 'ticket', randstr: 'randstr' })
@@ -228,7 +241,17 @@ describe('RegisterView', () => {
     ).toBeTruthy()
   })
 
-  it('uses the mandatory invitation field without duplicating the affiliate field', async () => {
+  it('prefills the affiliate code from the aff query parameter', async () => {
+    routeQuery.aff = '648AVJ9TMXTF'
+
+    const wrapper = mountRegister()
+    await flushPromises()
+
+    expect(wrapper.get('#affiliate_code').element.value).toBe('648AVJ9TMXTF')
+    expect(localStorage.getItem('affiliate_referral_code')).toContain('648AVJ9TMXTF')
+  })
+
+  it('shows the mandatory invitation field and keeps the affiliate field available', async () => {
     getPublicSettingsMock.mockResolvedValueOnce({
       ...publicSettings,
       invitation_code_enabled: true
@@ -237,8 +260,45 @@ describe('RegisterView', () => {
     const wrapper = mountRegister()
     await flushPromises()
 
-    expect(wrapper.find('[data-testid="affiliate-invitation-field"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="affiliate-invitation-field"]').exists()).toBe(true)
     expect(wrapper.get('#invitation_code').exists()).toBe(true)
+  })
+
+  it('keeps the affiliate code from an invite link visible when both code types are enabled', async () => {
+    routeQuery.aff = '648AVJ9TMXTF'
+    getPublicSettingsMock.mockResolvedValueOnce({
+      ...publicSettings,
+      invitation_code_enabled: true
+    })
+
+    const wrapper = mountRegister()
+    await flushPromises()
+
+    expect(wrapper.get('#invitation_code').exists()).toBe(true)
+    expect(wrapper.get('#affiliate_code').element.value).toBe('648AVJ9TMXTF')
+  })
+
+  it('submits the affiliate code from an invite link as aff_code', async () => {
+    routeQuery.aff = '648AVJ9TMXTF'
+    getPublicSettingsMock.mockResolvedValueOnce({
+      ...publicSettings,
+      turnstile_enabled: false
+    })
+
+    const wrapper = mountRegister()
+    await flushPromises()
+    await wrapper.get('#email').setValue('invitee@example.com')
+    await wrapper.get('#password').setValue('secret-123')
+    await wrapper.get('#confirmPassword').setValue('secret-123')
+    await wrapper.get('form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(registerMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        email: 'invitee@example.com',
+        aff_code: '648AVJ9TMXTF'
+      })
+    )
   })
 
   it('submits a non-whitelist email domain so the backend can enforce its registration quota', async () => {
