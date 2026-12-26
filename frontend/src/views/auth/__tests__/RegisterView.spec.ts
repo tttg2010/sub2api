@@ -251,34 +251,23 @@ describe('RegisterView', () => {
     expect(localStorage.getItem('affiliate_referral_code')).toContain('648AVJ9TMXTF')
   })
 
-  it('shows the mandatory invitation field and keeps the affiliate field available', async () => {
+  it('prefills the mandatory invitation field from the aff query parameter', async () => {
     getPublicSettingsMock.mockResolvedValueOnce({
       ...publicSettings,
-      invitation_code_enabled: true
+      invitation_code_enabled: true,
+      affiliate_enabled: true
     })
-
-    const wrapper = mountRegister()
-    await flushPromises()
-
-    expect(wrapper.find('[data-testid="affiliate-invitation-field"]').exists()).toBe(true)
-    expect(wrapper.get('#invitation_code').exists()).toBe(true)
-  })
-
-  it('keeps the affiliate code from an invite link visible when both code types are enabled', async () => {
     routeQuery.aff = '648AVJ9TMXTF'
-    getPublicSettingsMock.mockResolvedValueOnce({
-      ...publicSettings,
-      invitation_code_enabled: true
-    })
 
     const wrapper = mountRegister()
     await flushPromises()
 
+    expect(wrapper.find('[data-testid="affiliate-invitation-field"]').exists()).toBe(false)
     expect(wrapper.get('#invitation_code').exists()).toBe(true)
-    expect(wrapper.get('#affiliate_code').element.value).toBe('648AVJ9TMXTF')
+    expect(wrapper.get('#invitation_code').element.value).toBe('648AVJ9TMXTF')
   })
 
-  it('submits the affiliate code from an invite link as aff_code', async () => {
+  it('submits the same aff value as both invitation_code and aff_code', async () => {
     routeQuery.aff = '648AVJ9TMXTF'
     getPublicSettingsMock.mockResolvedValueOnce({
       ...publicSettings,
@@ -296,6 +285,7 @@ describe('RegisterView', () => {
     expect(registerMock).toHaveBeenCalledWith(
       expect.objectContaining({
         email: 'invitee@example.com',
+        invitation_code: '648AVJ9TMXTF',
         aff_code: '648AVJ9TMXTF'
       })
     )

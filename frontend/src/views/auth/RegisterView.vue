@@ -189,12 +189,7 @@
         </div>
 
         <!-- Affiliate Invitation Code Input (Optional) -->
-        <!--
-          Keep this independent from the platform invitation-code field. The
-          affiliate link uses ?aff=... and must remain visible (and editable)
-          even when the separate invitation-code feature is enabled.
-        -->
-        <div v-if="affiliateEnabled" data-testid="affiliate-invitation-field">
+        <div v-else-if="affiliateEnabled" data-testid="affiliate-invitation-field">
           <label for="affiliate_code" class="input-label">
             {{ t('auth.invitationCodeLabel') }}
             <span class="ml-1 text-xs font-normal text-gray-400 dark:text-dark-500">({{ t('common.optional') }})</span>
@@ -645,6 +640,8 @@ function syncAffiliateReferralCode(): string {
   const code = resolveAffiliateReferralCode(route.query.aff, route.query.aff_code)
   if (code) {
     formData.aff_code = code
+    // 邀请链接中的 aff 同时作为推广返利码和注册邀请码，保证可见字段与提交参数一致。
+    formData.invitation_code = code
   }
   return code
 }
