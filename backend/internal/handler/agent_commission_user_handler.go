@@ -12,12 +12,17 @@ import (
 // AgentCommissionUserHandler 提供代理视角查询、授权客户调价以及邀请令牌解析。
 // 整个 V1.2 规则下，代理端没有任何写入资金的能力，对接客服线下受理。
 type AgentCommissionUserHandler struct {
-	agents *service.AgentCommissionService
+	agents    *service.AgentCommissionService
+	affiliate *service.AffiliateService
 }
 
 // NewAgentCommissionUserHandler 由 wire 注入。
-func NewAgentCommissionUserHandler(agents *service.AgentCommissionService) *AgentCommissionUserHandler {
-	return &AgentCommissionUserHandler{agents: agents}
+func NewAgentCommissionUserHandler(agents *service.AgentCommissionService, affiliates ...*service.AffiliateService) *AgentCommissionUserHandler {
+	var affiliate *service.AffiliateService
+	if len(affiliates) > 0 {
+		affiliate = affiliates[0]
+	}
+	return &AgentCommissionUserHandler{agents: agents, affiliate: affiliate}
 }
 
 func (h *AgentCommissionUserHandler) ensureEnabled(c *gin.Context) bool {
@@ -213,8 +218,13 @@ func (h *AgentCommissionUserHandler) CreateOffer(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
-	// token 只返回一次
-	response.Success(c, gin.H{"offer": res.Offer, "token": res.Token})
+	// token 只返回一次；同时返回与旧邀请返利共用的 aff_code，方便客户复制或兼容旧入口。
+	if h.affiliate != nil {
+		if detail, detailErr := h.affiliate.GetAffiliateDetail(c.Request.Context(), a.UserID); detailErr == nil && detail != nil {
+			res.AffiliateCode = detail.AffCode
+		}
+	}
+	response.Success(c, gin.H{"offer": res.Offer, "token": res.Token, "affiliate_code": res.AffiliateCode})
 }
 
 // RevokeOffer DELETE /agent-commission/offers/:id

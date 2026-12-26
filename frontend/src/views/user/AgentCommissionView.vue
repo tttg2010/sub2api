@@ -358,7 +358,16 @@
           <p class="mt-2 text-xs text-amber-600 dark:text-amber-400">链接只展示一次，请立即复制或分享给客户；离开本页后无法再获取。</p>
           <div class="mt-4 flex gap-2">
             <input readonly class="input flex-1 font-mono text-xs" :value="newOfferLink" />
-            <button type="button" class="btn btn-secondary text-sm" @click="copy(newOfferLink)">复制</button>
+            <button type="button" class="btn btn-secondary text-sm" @click="copy(newOfferLink)">复制链接</button>
+          </div>
+          <div v-if="newAffiliateCode" class="mt-3">
+            <p class="mb-1 text-xs text-gray-500 dark:text-dark-400">
+              旧版邀请返利邀请码（与平台「邀请返利」共用，可单独复制）
+            </p>
+            <div class="flex gap-2">
+              <input readonly class="input flex-1 font-mono" :value="newAffiliateCode" />
+              <button type="button" class="btn btn-secondary text-sm" @click="copy(newAffiliateCode)">复制邀请码</button>
+            </div>
           </div>
           <div class="mt-5 flex justify-end">
             <button type="button" class="btn btn-primary" @click="newOfferLink = ''">我知道了</button>
@@ -413,6 +422,7 @@ const offerSubmitting = ref(false)
 const offerError = ref('')
 const offerForm = reactive({ label: '', saleRate: 3.5, maxUses: 0 })
 const newOfferLink = ref('')
+const newAffiliateCode = ref('')
 
 onMounted(load)
 
@@ -580,7 +590,13 @@ async function submitOffer() {
     })
     offerFormOpen.value = false
     const baseUrl = `${window.location.origin}/register`
-    newOfferLink.value = `${baseUrl}?offer=${encodeURIComponent(res.token)}`
+    newAffiliateCode.value = res.affiliate_code || ''
+    const params = new URLSearchParams({ offer: res.token })
+    if (newAffiliateCode.value) {
+      // 与旧邀请返利共用同一个 aff_code；客户仍可从链接走旧兼容路径。
+      params.set('aff', newAffiliateCode.value)
+    }
+    newOfferLink.value = `${baseUrl}?${params.toString()}`
     await refreshOffers()
   } catch (err: unknown) {
     offerError.value = humanizeError(err, '创建失败，请稍后再试。')

@@ -262,8 +262,9 @@ type CreateOfferInput struct {
 
 // CreateOfferResult 带着一次性 token（原始值仅返回一次）。
 type CreateOfferResult struct {
-	Offer *AgentOffer
-	Token string
+	Offer       *AgentOffer `json:"offer"`
+	Token       string      `json:"token"`
+	AffiliateCode string    `json:"affiliate_code,omitempty"`
 }
 
 // CreateOffer 代理或管理员新建报价方案。

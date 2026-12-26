@@ -13,12 +13,17 @@ import (
 // AgentCommissionHandler 承载 V1.2 代理佣金系统的管理端能力：
 // 建立代理、管理报价（代购行为代理）、客服受理提现、推进状态、查看明细。
 type AgentCommissionHandler struct {
-	agents *service.AgentCommissionService
+	agents    *service.AgentCommissionService
+	affiliate *service.AffiliateService
 }
 
 // NewAgentCommissionHandler 由 wire 注入。
-func NewAgentCommissionHandler(agents *service.AgentCommissionService) *AgentCommissionHandler {
-	return &AgentCommissionHandler{agents: agents}
+func NewAgentCommissionHandler(agents *service.AgentCommissionService, affiliates ...*service.AffiliateService) *AgentCommissionHandler {
+	var affiliate *service.AffiliateService
+	if len(affiliates) > 0 {
+		affiliate = affiliates[0]
+	}
+	return &AgentCommissionHandler{agents: agents, affiliate: affiliate}
 }
 
 // ensureEnabled 把功能开关统一拦截在最前。
@@ -194,8 +199,16 @@ func (h *AgentCommissionHandler) CreateOffer(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
-	// token 只在创建时返回一次
-	response.Success(c, gin.H{"offer": res.Offer, "token": res.Token})
+	affiliateCode := ""
+	if h.affiliate != nil {
+		if agent, agentErr := h.agents.GetAgent(c.Request.Context(), id); agentErr == nil {
+			if detail, detailErr := h.affiliate.GetAffiliateDetail(c.Request.Context(), agent.UserID); detailErr == nil && detail != nil {
+				affiliateCode = detail.AffCode
+			}
+		}
+	}
+	// token 只在创建时返回一次；aff_code 与旧邀请返利共用，兼容旧客户入口。
+	response.Success(c, gin.H{"offer": res.Offer, "token": res.Token, "affiliate_code": affiliateCode})
 }
 
 // ListOffers GET /admin/agent-commission/agents/:id/offers

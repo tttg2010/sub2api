@@ -157,6 +157,12 @@ export interface SupportContact {
   note: string
 }
 
+export interface CreateOfferResult {
+  offer: AgentOffer
+  token: string
+  affiliate_code?: string
+}
+
 export interface InviteResolveResult {
   agent_name: string
   offer_label: string
@@ -191,7 +197,7 @@ export const agentCommissionAPI = {
   listOffers: () => apiClient.get<AgentOffer[]>('/agent-commission/offers').then(r => r.data),
   createOffer: (body: { label: string; sale_rate_bp: number; max_uses?: number }) =>
     apiClient
-      .post<{ offer: AgentOffer; token: string }>('/agent-commission/offers', body)
+      .post<CreateOfferResult>('/agent-commission/offers', body)
       .then(r => r.data),
   revokeOffer: (id: number) => apiClient.delete(`/agent-commission/offers/${id}`),
   listWithdrawals: (params: { page?: number; page_size?: number } = {}) =>
@@ -249,7 +255,7 @@ export const agentCommissionAdminAPI = {
     body: { label: string; sale_rate_bp: number; max_uses?: number }
   ) =>
     apiClient
-      .post<{ offer: AgentOffer; token: string }>(
+      .post<CreateOfferResult>(
         `/admin/agent-commission/agents/${id}/offers`,
         body
       )

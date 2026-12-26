@@ -294,7 +294,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	// 导致 agent_commission_events 永远没有新行（历史真实事故：wire_gen 重生成时漏掉这两行）。
 	gatewayService.SetAgentCommissionService(agentCommissionService)
 	openAIGatewayService.SetAgentCommissionService(agentCommissionService)
-	agentCommissionHandler := admin.NewAgentCommissionHandler(agentCommissionService)
+	agentCommissionHandler := admin.NewAgentCommissionHandler(agentCommissionService, affiliateService)
 	complianceHandler := admin.NewComplianceHandler(settingService)
 	auditLogRepository := repository.NewAuditLogRepository(db)
 	auditLogService := service.ProvideAuditLogService(auditLogRepository, settingService)
@@ -339,7 +339,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	batchImageDownloadService := service.NewBatchImageDownloadService(batchImageRepository, accountRepository, batchImageDownloadLimiter, configConfig)
 	batchImageCleanupService := service.ProvideBatchImageCleanupService(batchImageRepository, accountRepository, configConfig)
 	batchImageHandler := handler.ProvideBatchImageHandler(batchImagePublicService, batchImageDownloadService, batchImageCleanupService, openAIGatewayHandler)
-	agentCommissionUserHandler := handler.NewAgentCommissionUserHandler(agentCommissionService)
+	agentCommissionUserHandler := handler.NewAgentCommissionUserHandler(agentCommissionService, affiliateService)
 	idempotencyCleanupService := service.ProvideIdempotencyCleanupService(idempotencyRepository, configConfig)
 	openAIQuotaAutoResetService := service.ProvideOpenAIQuotaAutoResetService(accountRepository, openAIQuotaService, rateLimitService, idempotencyCoordinator, auditLogService, settingService, leaderLockCache)
 	supportService := service.NewSupportService(db)

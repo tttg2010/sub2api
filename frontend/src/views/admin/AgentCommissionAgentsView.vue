@@ -397,7 +397,14 @@
           </p>
           <div class="mt-4 flex gap-2">
             <input readonly class="input flex-1 font-mono text-xs" :value="newInviteLink" />
-            <button type="button" class="btn btn-secondary text-sm" @click="copy(newInviteLink)">复制</button>
+            <button type="button" class="btn btn-secondary text-sm" @click="copy(newInviteLink)">复制链接</button>
+          </div>
+          <div v-if="newAffiliateCode" class="mt-3">
+            <p class="mb-1 text-xs text-gray-500 dark:text-dark-400">旧版邀请返利邀请码（与「邀请返利」共用）</p>
+            <div class="flex gap-2">
+              <input readonly class="input flex-1 font-mono" :value="newAffiliateCode" />
+              <button type="button" class="btn btn-secondary text-sm" @click="copy(newAffiliateCode)">复制邀请码</button>
+            </div>
           </div>
           <div class="mt-5 flex justify-end">
             <button type="button" class="btn btn-primary" @click="newInviteLink = ''">我知道了</button>
@@ -463,6 +470,7 @@ const offerSubmitting = ref(false)
 const offerError = ref('')
 const offerForm = reactive({ label: '', saleRate: 3.5, maxUses: 0 })
 const newInviteLink = ref('')
+const newAffiliateCode = ref('')
 
 onMounted(refresh)
 
@@ -647,7 +655,10 @@ async function submitOffer() {
       max_uses: offerForm.maxUses || 0
     })
     offerFormOpen.value = false
-    newInviteLink.value = `${window.location.origin}/register?offer=${encodeURIComponent(res.token)}`
+    newAffiliateCode.value = res.affiliate_code || ''
+    const inviteParams = new URLSearchParams({ offer: res.token })
+    if (newAffiliateCode.value) inviteParams.set('aff', newAffiliateCode.value)
+    newInviteLink.value = `${window.location.origin}/register?${inviteParams.toString()}`
     // refresh offers inline
     offers.value = await agentCommissionAdminAPI.listOffers(selected.value.id)
   } catch (err) {
